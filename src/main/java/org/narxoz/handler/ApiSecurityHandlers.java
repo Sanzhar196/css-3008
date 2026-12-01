@@ -24,13 +24,13 @@ public class ApiSecurityHandlers implements AuthenticationEntryPoint, AccessDeni
     @Override
     public void commence(HttpServletRequest req, HttpServletResponse res,
                          AuthenticationException ex) throws IOException {
-        write(res, 401, new ApiError("UNAUTHENTICATED", "valid token required", Correlation.of(req)));
+        write(res, 401, new ApiError("UNAUTHENTICATED", "valid token required", Correlation.current()));
     }
 
     @Override
     public void handle(HttpServletRequest req, HttpServletResponse res,
                        AccessDeniedException ex) throws IOException {
-        write(res, 403, new ApiError("FORBIDDEN", "not allowed for your role", Correlation.of(req)));
+        write(res, 403, new ApiError("FORBIDDEN", "not allowed for your role", Correlation.current()));
     }
 
     private void write(HttpServletResponse res, int status, ApiError body)

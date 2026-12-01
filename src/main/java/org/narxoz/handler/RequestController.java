@@ -73,7 +73,11 @@ public class RequestController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Request approved"),
             @ApiResponse(responseCode = "401", description = "Valid token required"),
-            @ApiResponse(responseCode = "403", description = "Manager role required")
+            @ApiResponse(responseCode = "403", description = "Manager role required"),
+            @ApiResponse(responseCode = "422", description = "Budget check rejected the request",
+                    content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "503", description = "Budget service unavailable",
+                    content = @Content(schema = @Schema(implementation = ApiError.class)))
     })
     @PostMapping("/{id}/approve")
     public RequestResponse approve(@PathVariable UUID id, Authentication authentication) {

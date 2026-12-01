@@ -1,0 +1,9 @@
+target
+.git
+.idea
+.env
+.env.*
+*.md
+
+# Classroom database credentials and JWT key stay in the local dev profile.
+src/main/resources/application-dev.yaml

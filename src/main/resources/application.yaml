@@ -11,11 +11,16 @@ spring:
     enabled: true
 
 server:
+  port: ${PORT:8080}
   error:
     include-stacktrace: never
     include-message: never
     include-binding-errors: never
     include-exception: false
+
+logging:
+  pattern:
+    level: "%5p correlationId=%X{correlationId:-}"
 
 management:
   endpoints:
@@ -24,6 +29,10 @@ management:
         include:
           - health
           - info
+        exclude:
+          - env
+          - metrics
+          - heapdump
   endpoint:
     health:
       show-details: never

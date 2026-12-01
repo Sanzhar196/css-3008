@@ -1,6 +1,5 @@
 package org.narxoz.handler;
 
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
@@ -15,14 +14,14 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class AuthErrors {
 
     @ExceptionHandler(AuthenticationException.class)
-    ResponseEntity<ApiError> badLogin(HttpServletRequest req) {
+    ResponseEntity<ApiError> badLogin() {
         return ResponseEntity.status(401)
-                .body(new ApiError("UNAUTHENTICATED", "bad username or password", Correlation.of(req)));
+                .body(new ApiError("UNAUTHENTICATED", "bad username or password", Correlation.current()));
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    ResponseEntity<ApiError> forbidden(HttpServletRequest req) {
+    ResponseEntity<ApiError> forbidden() {
         return ResponseEntity.status(403)
-                .body(new ApiError("FORBIDDEN", "not allowed for your role", Correlation.of(req)));
+                .body(new ApiError("FORBIDDEN", "not allowed for your role", Correlation.current()));
     }
 }

@@ -49,6 +49,9 @@ public class SecurityConfig {
                                     "/", "/index.html", "/app.css", "/app.js", "/skyline.png",
                                     "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                             .permitAll()
+                            // These exact paths are excluded from Actuator and should resolve to 404.
+                            .requestMatchers(HttpMethod.GET, "/actuator/env", "/actuator/metrics", "/actuator/heapdump")
+                            .permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/v1/purchase-requests/*/approve")
                             .hasRole("MANAGER")
                             .requestMatchers(unsupportedApiCall).denyAll()

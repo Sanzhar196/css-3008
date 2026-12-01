@@ -3,6 +3,7 @@ package org.narxoz.handler;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.narxoz.config.RequestService;
 import org.narxoz.config.SecurityConfig;
@@ -18,6 +19,7 @@ import org.springframework.boot.actuate.autoconfigure.health.HealthEndpointAutoC
 import org.springframework.boot.actuate.autoconfigure.web.server.ManagementContextAutoConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.context.ContextConfiguration;
@@ -27,7 +29,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.UUID;
+import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,6 +44,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,9 +56,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         ManagementContextAutoConfiguration.class
 })
 @ContextConfiguration(classes = {RequestController.class, MeController.class, ApiErrors.class, SecurityConfig.class, ApiSecurityHandlers.class})
+@Import(CorrelationFilter.class)
 class RequestControllerTest {
 
     private static final String BASE = "/api/v1/purchase-requests";
+    private static final String CORRELATION_HEADER = "X-Correlation-Id";
 
     @Autowired
     MockMvc mvc;
@@ -70,10 +78,12 @@ class RequestControllerTest {
                         call.getArgument(0), "PR-19", RequestStatus.DRAFT, "Monitors for room 3"));
 
         MvcResult result = mvc.perform(post(BASE)
+                        .header(CORRELATION_HEADER, "purchase-201")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"businessKey\":\"PR-19\",\"title\":\"Monitors for room 3\"}")
                         .with(jwt().authorities(() -> "ROLE_CLERK")))
                 .andExpect(status().isCreated())
+                .andExpect(header().string(CORRELATION_HEADER, "purchase-201"))
                 .andExpect(jsonPath("$.businessKey").value("PR-19"))
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andReturn();
@@ -143,12 +153,33 @@ class RequestControllerTest {
     @Test
     void correlationHeaderComesBackOnA400() throws Exception {
         mvc.perform(post(BASE)
-                        .header("X-Correlation-Id", "abc123")
+                        .header(CORRELATION_HEADER, "purchase-400")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"businessKey\":\"PR-19\",\"title\":\"\"}")
                         .with(jwt().authorities(() -> "ROLE_CLERK")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.correlationId").value("abc123"));
+                .andExpect(header().string(CORRELATION_HEADER, "purchase-400"))
+                .andExpect(jsonPath("$.correlationId").value("purchase-400"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidCorrelationIds")
+    void replacesInvalidCorrelationIdInHeaderAndBody(String invalidId) throws Exception {
+        var response = mvc.perform(get(BASE + "/invalid-id")
+                        .header(CORRELATION_HEADER, invalidId)
+                        .with(jwt().authorities(() -> "ROLE_CLERK")))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse();
+
+        String generated = response.getHeader(CORRELATION_HEADER);
+        assertNotNull(generated);
+        assertEquals(UUID.fromString(generated).toString(), generated);
+        assertNotEquals(invalidId, generated);
+        assertEquals(generated, JsonPath.<String>read(response.getContentAsString(), "$.correlationId"));
+    }
+
+    private static Stream<String> invalidCorrelationIds() {
+        return Stream.of("", "contains space", "x".repeat(65));
     }
 
     @Test
@@ -209,20 +240,28 @@ class RequestControllerTest {
 
     @Test
     void anonymousReadIs401WithErrorRecord() throws Exception {
-        mvc.perform(get(BASE + "/" + UUID.randomUUID()))
+        var response = mvc.perform(get(BASE + "/" + UUID.randomUUID()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
                 .andExpect(jsonPath("$.message").value("valid token required"))
-                .andExpect(jsonPath("$.correlationId").isNotEmpty());
+                .andReturn().getResponse();
+        String generated = response.getHeader(CORRELATION_HEADER);
+        assertNotNull(generated);
+        assertEquals(UUID.fromString(generated).toString(), generated);
+        assertEquals(generated, JsonPath.<String>read(response.getContentAsString(), "$.correlationId"));
         verifyNoInteractions(service);
     }
 
     @Test
     void clerkCannotApproveAndManagerCan() throws Exception {
         UUID id = UUID.randomUUID();
-        mvc.perform(post(BASE + "/" + id + "/approve").with(jwt().authorities(() -> "ROLE_CLERK")))
+        mvc.perform(post(BASE + "/" + id + "/approve")
+                        .header(CORRELATION_HEADER, "purchase-403")
+                        .with(jwt().authorities(() -> "ROLE_CLERK")))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(header().string(CORRELATION_HEADER, "purchase-403"))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.correlationId").value("purchase-403"));
         verifyNoInteractions(service);
 
         when(service.approve(any(RequestId.class), eq("manager"))).thenReturn(

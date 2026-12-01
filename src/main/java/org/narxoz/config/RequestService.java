@@ -1,5 +1,6 @@
 package org.narxoz.config;
 
+import org.narxoz.domain.BudgetCheckPort;
 import org.narxoz.domain.DuplicateRequest;
 import org.narxoz.domain.MissingRequest;
 import org.narxoz.domain.NotificationPort;
@@ -21,11 +22,13 @@ public class RequestService {
     private final Rule rules;
     private final RequestJpa requests;
     private final NotificationPort notifications;
+    private final BudgetCheckPort budgetCheck;
 
-    public RequestService(Rule rules, RequestJpa requests, NotificationPort notifications) {
+    public RequestService(Rule rules, RequestJpa requests, NotificationPort notifications, BudgetCheckPort budgetCheck) {
         this.rules = rules;
         this.requests = requests;
         this.notifications = notifications;
+        this.budgetCheck = budgetCheck;
     }
 
     public RequestStatus move(RequestId id, RequestStatus from, RequestStatus to) {
@@ -53,7 +56,11 @@ public class RequestService {
     @Transactional
     public RequestView approve(RequestId id, String actor) {
         RequestView current = requests.findForUpdate(id).orElseThrow(() -> new MissingRequest(id.value()));
+        if (current.status() == RequestStatus.APPROVED) {
+            return current;
+        }
         rules.check(current.status(), RequestStatus.APPROVED);
+        budgetCheck.check(id, current.businessKey());
         requests.updateStatus(id, RequestStatus.APPROVED);
         notifications.statusChanged(id, RequestStatus.APPROVED);
         log.info("Purchase request {} approved by {}", id.value(), actor);

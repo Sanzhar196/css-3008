@@ -6,6 +6,6 @@ spring:
 
 app:
   downstream:
-    base-url: ${CSS_DOWNSTREAM_URL}
+    base-url: ${APP_DOWNSTREAM_BASEURL:${CSS_DOWNSTREAM_URL}}
   jwt:
     secret: ${CSS_JWT_SECRET}
