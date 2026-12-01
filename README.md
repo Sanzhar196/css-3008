@@ -191,6 +191,6 @@ Suggested PR title: `<Story ID> Lab 6: budget checks, Docker, and CI`.
 - [x] Multi-stage Docker image uses Java 21 JRE, one JAR, and non-root user `app`. Docker ignores local build output and environment files.
 - [x] Server port comes from `PORT` with default 8080. The local container uses PostgreSQL through `host.docker.internal`.
 - [x] GitHub Actions verifies pushes and PRs using PostgreSQL 16 and Temurin 21.
-- [ ] Record a verified green Actions run here.
+- [x] [GitHub Actions verify passed](https://github.com/Sanzhar196/css-3008/actions/runs/46560908651) for `d94f9b8` with 70 tests and no failures, errors, or skips.
 - [x] Rating 2 and freeze policy documented. Existing API and schema retained.
 - [x] Local Maven verification passed, including rollback checks and the Lab 4 response codes. No tracked `target/`.
