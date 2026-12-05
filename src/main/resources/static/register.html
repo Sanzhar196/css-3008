@@ -1,38 +1,52 @@
 <!doctype html>
-<html lang="en">
+<html lang="kk">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PostTrack · Create account</title>
+    <title>PostTrack · Тіркелу</title>
+    <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/app.css">
   </head>
   <body>
-    <header class="topbar">
-      <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>PostTrack</a>
-    </header>
-    <main>
-      <form id="register" class="card" method="post">
-        <h1>Create account</h1>
-        <p>Create a PostTrack client account.</p>
-        <label>
-          Username
-          <input id="newUsername" required minlength="3" maxlength="32"
-                 autocomplete="username" autocapitalize="none" spellcheck="false"
-                 aria-describedby="usernameHint">
-        </label>
-        <small id="usernameHint">Use 3–32 ASCII letters, digits, dots, underscores or hyphens. Start with a letter or digit.</small>
-        <label>
-          Password
-          <input id="newPassword" type="password" required minlength="8" maxlength="72"
-                 autocomplete="new-password" aria-describedby="passwordHint">
-        </label>
-        <small id="passwordHint">At least 8 characters and at most 72 UTF-8 bytes.</small>
-        <button type="submit">Create account</button>
-        <p class="switch">Already registered? <a href="/">Sign in →</a></p>
-      </form>
-
-      <pre id="registrationResult" aria-live="polite" hidden></pre>
+    <main class="auth-layout">
+      <section class="auth-content">
+        <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Post<span>Track</span></a>
+        <form id="register" class="auth-form" method="post">
+          <h1>Клиент аккаунтын ашу</h1>
+          <p class="muted">Тіркелгеннен кейін маркетплейс жөнелтілімдерін қоса аласыз.</p>
+          <div class="field-group">
+            <label>Пайдаланушы аты
+              <input id="newUsername" required minlength="3" maxlength="32"
+                     pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,31}"
+                     autocomplete="username" autocapitalize="none" spellcheck="false"
+                     aria-describedby="usernameHint">
+            </label>
+            <small id="usernameHint">3–32 таңба. Латын әріптерін, сандарды, нүктені, астыңғы сызықты немесе дефисті қолданыңыз. Бірінші таңба әріп не сан болсын.</small>
+          </div>
+          <div class="field-group">
+            <label>Құпиясөз
+              <input id="newPassword" type="password" required minlength="8" maxlength="72"
+                     autocomplete="new-password" aria-describedby="passwordHint">
+            </label>
+            <small id="passwordHint">Кемінде 8 таңба, UTF-8 бойынша ең көбі 72 байт.</small>
+          </div>
+          <p id="registrationResult" class="notice" role="status" hidden></p>
+          <button type="submit">Тіркелу</button>
+          <p class="switch">Аккаунтыңыз бар ма? <a href="/">Кіру</a></p>
+        </form>
+      </section>
+      <aside class="auth-visual">
+          <div class="auth-art" aria-hidden="true">
+            <span class="route route-a"></span><span class="route route-b"></span>
+            <span class="route-point point-a"></span><span class="route-point point-b"></span>
+            <span class="route-point point-c"></span><span class="parcel-cube"></span>
+          </div>
+          <div class="auth-caption">
+            <h2>Жөнелтіліміңіз<br>әрдайым бақылауда</h2>
+            <p>Маркетплейс тапсырыстарын қосып, жеткізудің әр кезеңін қадағалаңыз.</p>
+          </div>
+        </aside>
     </main>
-    <script src="/registration.js"></script>
+    <script type="module" src="/registration.js"></script>
   </body>
 </html>

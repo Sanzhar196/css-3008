@@ -13,12 +13,74 @@ const statusLabels = {
   CANCELLED: 'Күші жойылды',
 };
 const deliverySteps = ['REGISTERED', 'AT_WAREHOUSE', 'IN_TRANSIT', 'AT_DESTINATION', 'READY_FOR_PICKUP', 'DELIVERED'];
-const trackingDate = new Intl.DateTimeFormat('kk-KZ', { dateStyle: 'medium', timeStyle: 'short' });
+const trackingDate = new Intl.DateTimeFormat('kk-KZ', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
 
-function note(id, message) {
+export function note(id, message, tone = 'info') {
   const element = $(id);
   element.textContent = message;
+  element.dataset.tone = tone;
   element.hidden = !message;
+}
+
+const knownErrors = {
+  'username is not available': 'Бұл пайдаланушы аты бос емес.',
+  'marketplace tracking number is already registered': 'Бұл маркетплейс трек-нөмірі бұрын тіркелген.',
+  'client must exist and be active': 'Белсенді клиент табылмады.',
+  'facility code is already registered': 'Бұл нысан коды бұрын тіркелген.',
+  'facility must exist and be active': 'Белсенді нысанды таңдаңыз.',
+  'facility must be a warehouse': 'Қойма түріндегі нысанды таңдаңыз.',
+  'destination facility must be a pickup point': 'Межелі нысан алу пункті болуы керек.',
+  'an assigned destination pickup point is required': 'Алдымен межелі алу пунктін белгілеңіз.',
+  'arrival at a pickup point must use the assigned destination pickup point': 'Жөнелтілімге белгіленген алу пунктін таңдаңыз.',
+  'the parcel must be at its assigned pickup point before delivery': 'Тапсырар алдында жөнелтілім белгіленген алу пунктіне жетуі керек.',
+  'bad username or password': 'Пайдаланушы аты немесе құпиясөз қате.',
+};
+const statusErrors = {
+  400: 'Енгізілген деректерді тексеріңіз.',
+  401: 'Кіру деректерін тексеріңіз немесе аккаунтқа қайта кіріңіз.',
+  403: 'Бұл әрекетке рұқсатыңыз жоқ.',
+  404: 'Сұралған жазба табылмады.',
+  409: 'Сұрау жазбаның ағымдағы күйіне сәйкес келмейді.',
+  422: 'Сатып алуға бөлінген қаражат жеткіліксіз.',
+  503: 'Қызмет уақытша қолжетімсіз.',
+};
+
+export function apiMessage(response, body) {
+  const message = knownErrors[body?.message]
+    ?? (body?.code === 'INVALID_TRANSITION' ? 'Бұл мәртебеге ауысуға рұқсат жоқ.' : statusErrors[response.status])
+    ?? 'Сұрауды орындау мүмкін болмады.';
+  return `${message} (HTTP ${response.status})${body?.correlationId ? ` · Сұрау ID: ${body.correlationId}` : ''}`;
+}
+
+export function setBusy(button, label) {
+  if (!button) return () => {};
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
+  return () => {
+    button.textContent = original;
+    button.disabled = false;
+  };
+}
+
+export function validatePassword(input, feedback) {
+  if (new TextEncoder().encode(input.value).length <= 72) return true;
+  note(feedback, 'Құпиясөз UTF-8 бойынша 72 байттан аспауы керек.', 'error');
+  input.focus();
+  return false;
+}
+
+export function localizeAuthValidation(form) {
+  form.addEventListener('invalid', event => {
+    const field = event.target;
+    field.setCustomValidity('');
+    if (field.validity.valueMissing) field.setCustomValidity('Осы өрісті толтырыңыз.');
+    else if (field.validity.patternMismatch) field.setCustomValidity('Пайдаланушы атының пішімін тексеріңіз.');
+    else if (field.validity.tooShort) field.setCustomValidity(`Кемінде ${field.minLength} таңба енгізіңіз.`);
+  }, true);
+  form.addEventListener('input', event => event.target.setCustomValidity(''));
 }
 
 export function setupParcelWorkspace(api) {
@@ -27,6 +89,8 @@ export function setupParcelWorkspace(api) {
   const transition = $('parcelTransition');
   const transitionButton = transition.querySelector('button');
   const facilityForm = $('facilityForm');
+  const statusFilter = $('statusFilter');
+  for (const [value, label] of Object.entries(statusLabels)) statusFilter.add(new Option(label, value));
   let role;
   let session;
   let detailId;
@@ -36,6 +100,8 @@ export function setupParcelWorkspace(api) {
   let detailRevision = 0;
   let selectedParcel;
   let pendingTransition;
+  let visibleParcels = [];
+  let appliedTracking = '';
 
   async function request(url, options = {}, feedback = 'parcelFeedback') {
     const current = session;
@@ -44,14 +110,12 @@ export function setupParcelWorkspace(api) {
       const { response, body } = await api(url, { ...options, signal: current.signal });
       if (current.signal.aborted) return null;
       if (!response.ok) {
-        note(feedback, feedback === 'transitionFeedback'
-          ? [`HTTP ${response.status}`, body?.message, body?.correlationId].filter(Boolean).join(' · ')
-          : body?.message ?? `Request failed (${response.status}).`);
+        note(feedback, apiMessage(response, body), 'error');
         return null;
       }
       return body;
     } catch {
-      if (!current.signal.aborted) note(feedback, 'Could not connect to PostTrack.');
+      if (!current.signal.aborted) note(feedback, 'PostTrack қызметіне қосылу мүмкін болмады.', 'error');
       return null;
     }
   }
@@ -64,40 +128,71 @@ export function setupParcelWorkspace(api) {
     };
   }
 
-  async function loadParcels(tracking = '') {
-    const revision = ++listRevision;
-    const query = tracking ? '?' + new URLSearchParams({ trackingNumber: tracking }) : '';
-    const parcels = await request(parcelsPath + query);
-    if (!parcels || revision !== listRevision) return;
+  function updateStats(parcels) {
+    const delivered = parcels.filter(parcel => parcel.status === 'DELIVERED').length;
+    const cancelled = parcels.filter(parcel => parcel.status === 'CANCELLED').length;
+    $('statTotal').textContent = parcels.length;
+    $('statActive').textContent = parcels.length - delivered - cancelled;
+    $('statDelivered').textContent = delivered;
+  }
 
-    if (!tracking && role === 'ROLE_CLIENT') {
-      const delivered = parcels.filter(parcel => parcel.status === 'DELIVERED').length;
-      const cancelled = parcels.filter(parcel => parcel.status === 'CANCELLED').length;
-      $('statTotal').textContent = parcels.length;
-      $('statActive').textContent = parcels.length - delivered - cancelled;
-      $('statDelivered').textContent = delivered;
-    }
-
-    note('parcelEmpty', parcels.length ? '' : tracking ? 'No parcels match that tracking number.'
-      : role === 'ROLE_CLIENT' ? 'No parcels yet. Add a marketplace tracking number to get started.'
-      : 'No parcels have been registered.');
+  function renderParcelList() {
+    const parcels = statusFilter.value
+      ? visibleParcels.filter(parcel => parcel.status === statusFilter.value) : visibleParcels;
+    const filtered = appliedTracking || statusFilter.value;
+    note('parcelEmpty', parcels.length ? '' : filtered ? 'Іздеу мен сүзгіге сай жөнелтілім табылмады.'
+      : role === 'ROLE_CLIENT' ? 'Жөнелтілімдер әлі жоқ. Маркетплейстегі трек-нөміріңізді қосыңыз.'
+      : 'Жөнелтілімдер әлі тіркелмеген.');
     $('parcelList').replaceChildren(...parcels.map(parcel => {
       const item = document.createElement('li');
       const button = document.createElement('button');
+      const title = document.createElement('span');
+      const trackingNumber = document.createElement('small');
       const status = document.createElement('span');
       button.type = 'button';
       button.className = 'parcel-item secondary';
-      button.textContent = parcel.productName || parcel.externalTrackingNumber;
-      button.setAttribute('aria-label', `View parcel ${parcel.externalTrackingNumber}`);
+      title.className = 'row-title';
+      title.textContent = parcel.productName || parcel.externalTrackingNumber;
+      if (parcel.productName) trackingNumber.textContent = `${parcel.trackingNumber} · ${parcel.externalTrackingNumber}`;
+      else trackingNumber.textContent = parcel.trackingNumber;
+      title.append(trackingNumber);
+      button.setAttribute('aria-label', `Жөнелтілімді ашу ${parcel.externalTrackingNumber}`);
+      status.className = 'badge';
+      status.dataset.status = parcel.status;
       status.textContent = statusLabels[parcel.status];
-      button.append(status);
+      button.append(title, status);
       button.addEventListener('click', () => {
         note('transitionFeedback', '');
-        void loadDetail(parcel.id);
+        note('detailFeedback', '');
+        void loadDetail(parcel.id, true);
       });
       item.append(button);
       return item;
     }));
+  }
+
+  async function loadParcels(refreshStats = false) {
+    const revision = ++listRevision;
+    const tracking = appliedTracking;
+    const query = tracking ? '?' + new URLSearchParams({ trackingNumber: tracking }) : '';
+    const [parcels, allParcels] = await Promise.all([
+      request(parcelsPath + query, {}, !tracking && refreshStats ? 'overviewFeedback' : 'parcelFeedback'),
+      tracking && refreshStats ? request(parcelsPath, {}, 'overviewFeedback') : null,
+    ]);
+    if (revision !== listRevision) return;
+    const overview = tracking ? allParcels : parcels;
+    if (overview) {
+      updateStats(overview);
+      note('overviewFeedback', '');
+    }
+    if (!parcels) {
+      visibleParcels = [];
+      $('parcelList').replaceChildren();
+      note('parcelEmpty', 'Жөнелтілімдер тізімін жүктеу мүмкін болмады.');
+      return;
+    }
+    visibleParcels = parcels;
+    renderParcelList();
   }
 
   function facilityName(id) {
@@ -107,14 +202,14 @@ export function setupParcelWorkspace(api) {
   }
 
   function facilityOptions(select, selected, type) {
-    select.replaceChildren(new Option('Unassigned', ''));
+    select.replaceChildren(new Option('Белгіленбеген', ''));
     for (const facility of availableFacilities) {
       if (facility.active && (!type || facility.type === type)) {
         select.add(new Option(`${facility.code} · ${facility.name}`, facility.id));
       }
     }
     if (selected && !Array.from(select.options).some(option => option.value === selected)) {
-      select.add(new Option('Inactive facility — choose a replacement', selected));
+      select.add(new Option('Нысан белсенді емес. Басқа нысанды таңдаңыз.', selected));
     }
     select.value = selected ?? '';
   }
@@ -156,7 +251,7 @@ export function setupParcelWorkspace(api) {
     const currentWarehouse = active.find(facility =>
       facility.id === selectedParcel?.currentFacilityId && facility.type === 'WAREHOUSE');
     facilityId.required = arrival || (warehouse && !currentWarehouse);
-    facilityId.replaceChildren(new Option('Choose facility', ''));
+    facilityId.replaceChildren(new Option('Нысанды таңдаңыз', ''));
     for (const facility of active) {
       if (facility.type === 'WAREHOUSE' || (arrival && facility.id === selectedParcel.destinationPickupPointId)) {
         facilityId.add(new Option(`${facility.code} · ${facility.name}`, facility.id));
@@ -165,7 +260,7 @@ export function setupParcelWorkspace(api) {
     facilityId.value = warehouse ? currentWarehouse?.id ?? '' : '';
   }
 
-  async function loadDetail(id) {
+  async function loadDetail(id, focus = false) {
     const revision = ++detailRevision;
     if (detailId !== id) {
       pendingTransition = undefined;
@@ -176,39 +271,40 @@ export function setupParcelWorkspace(api) {
     const operator = role === 'ROLE_OPERATOR';
     const [parcel, history, facilities, choices] = await Promise.all([
       request(path), request(`${path}/history`),
-      operator ? request(facilitiesPath) : null,
+      role !== 'ROLE_CLIENT' ? request(facilitiesPath) : null,
       operator ? request(`${path}/transitions`, {}, 'transitionFeedback') : null,
     ]);
     if (!parcel || revision !== detailRevision) return;
     selectedParcel = parcel;
     if (facilities) availableFacilities = facilities;
     const fields = [
-      ['PostTrack number', parcel.trackingNumber],
-      ['Marketplace number', parcel.externalTrackingNumber],
-      ['Marketplace', parcel.marketplace],
-      ['Product', parcel.productName],
-      ['Status', statusLabels[parcel.status]],
-      ['Measured weight', parcel.weightKg == null ? 'Awaiting measurement' : `${parcel.weightKg} kg`],
-      ['Origin', parcel.origin],
-      ['Destination', parcel.destination],
-      ['Last updated', new Date(parcel.updatedAt).toLocaleString()],
+      ['PostTrack трек-нөмірі', parcel.trackingNumber],
+      ['Сыртқы трек-нөмір', parcel.externalTrackingNumber],
+      ['Маркетплейс', parcel.marketplace],
+      ['Тауар', parcel.productName],
+      ['Мәртебе', statusLabels[parcel.status]],
+      ['Өлшенген салмақ', parcel.weightKg == null ? 'Өлшеу күтілуде' : `${parcel.weightKg} кг`],
+      ['Жөнелтілген жер', parcel.origin],
+      ['Межелі жер', parcel.destination],
+      ['Соңғы жаңарту', trackingDate.format(new Date(parcel.updatedAt))],
     ];
     if (role !== 'ROLE_CLIENT') {
       fields.push(
-        ['Client', parcel.clientUsername],
-        ['Current facility', facilityName(parcel.currentFacilityId)],
-        ['Pickup point', facilityName(parcel.destinationPickupPointId)],
+        ['Клиент', parcel.clientUsername],
+        ['Ағымдағы нысан', facilityName(parcel.currentFacilityId)],
+        ['Алу пункті', facilityName(parcel.destinationPickupPointId)],
       );
     }
     $('parcelFields').replaceChildren(...fields.flatMap(([name, value]) => {
       const term = document.createElement('dt');
       const description = document.createElement('dd');
       term.textContent = name;
-      description.textContent = value ?? 'Unassigned';
+      description.textContent = value ?? 'Белгіленбеген';
       return [term, description];
     }));
     $('parcelDetail').hidden = false;
     renderTracking(parcel, history);
+    if (focus) $('parcelDetail').focus();
     editor.hidden = transition.hidden = !operator;
     if (!editor.hidden) {
       for (const name of ['productName', 'weightKg', 'origin', 'destination']) {
@@ -218,7 +314,7 @@ export function setupParcelWorkspace(api) {
       facilityOptions(editor.elements.destinationPickupPointId, parcel.destinationPickupPointId, 'PICKUP_POINT');
       $('transitionControls').hidden = !choices?.length;
       $('transitionEmpty').hidden = !choices || choices.length > 0;
-      transition.elements.status.replaceChildren(new Option('Choose next status', ''),
+      transition.elements.status.replaceChildren(new Option('Мәртебені таңдаңыз', ''),
         ...(choices ?? []).map(status => new Option(statusLabels[status], status)));
       transitionFacilities();
     }
@@ -227,7 +323,7 @@ export function setupParcelWorkspace(api) {
   function editFacility(facility) {
     editingFacility = facility?.id;
     facilityForm.reset();
-    $('facilityFormTitle').textContent = facility ? 'Edit facility' : 'Add facility';
+    $('facilityFormTitle').textContent = facility ? 'Нысанды өңдеу' : 'Нысан қосу';
     $('facilityActiveLabel').hidden = $('cancelFacilityEdit').hidden = !facility;
     for (const name of ['code', 'type']) {
       facilityForm.elements.namedItem(name).disabled = Boolean(facility);
@@ -243,6 +339,8 @@ export function setupParcelWorkspace(api) {
     const facilities = await request(facilitiesPath, {}, 'facilityFeedback');
     if (!facilities) return;
     availableFacilities = facilities;
+    $('statWarehouses').textContent = facilities.filter(facility => facility.active && facility.type === 'WAREHOUSE').length;
+    $('statPickupPoints').textContent = facilities.filter(facility => facility.active && facility.type === 'PICKUP_POINT').length;
     $('facilityList').replaceChildren(...facilities.map(facility => {
       const row = document.createElement('li');
       const button = document.createElement('button');
@@ -250,7 +348,9 @@ export function setupParcelWorkspace(api) {
       button.className = 'secondary parcel-item';
       button.textContent = `${facility.code} · ${facility.name}`;
       const label = document.createElement('span');
-      label.textContent = `${facility.type === 'WAREHOUSE' ? 'Warehouse' : 'Pickup point'} · ${facility.active ? 'Active' : 'Inactive'}`;
+      label.className = 'badge';
+      label.dataset.status = facility.active ? 'active' : 'inactive';
+      label.textContent = `${facility.type === 'WAREHOUSE' ? 'Қойма' : 'Алу пункті'} · ${facility.active ? 'Белсенді' : 'Белсенді емес'}`;
       button.append(label);
       button.addEventListener('click', () => editFacility(facility));
       row.append(button);
@@ -258,55 +358,80 @@ export function setupParcelWorkspace(api) {
     }));
     if (!facilities.length) {
       const empty = document.createElement('li');
-      empty.textContent = 'No facilities yet.';
+      empty.textContent = 'Нысандар әлі қосылмаған.';
       $('facilityList').append(empty);
     }
   }
 
-  $('parcelSearch').addEventListener('submit', event => {
-    event.preventDefault();
-    const tracking = event.currentTarget.elements.tracking.value.trim();
-    $('clearParcelSearch').hidden = !tracking;
+  function closeDetail() {
     $('parcelDetail').hidden = true;
     detailId = undefined;
     ++detailRevision;
+  }
+
+  function updateSearch(tracking) {
+    appliedTracking = tracking;
+    $('clearParcelSearch').hidden = !tracking && !statusFilter.value;
+    closeDetail();
     note('parcelFeedback', '');
-    void loadParcels(tracking);
+    void loadParcels();
+  }
+
+  $('parcelSearch').addEventListener('submit', event => {
+    event.preventDefault();
+    updateSearch(event.currentTarget.elements.tracking.value.trim());
+  });
+
+  statusFilter.addEventListener('change', () => {
+    $('clearParcelSearch').hidden = !appliedTracking && !statusFilter.value;
+    closeDetail();
+    renderParcelList();
   });
 
   $('clearParcelSearch').addEventListener('click', () => {
     $('parcelSearch').reset();
-    $('clearParcelSearch').hidden = true;
-    void loadParcels();
+    updateSearch('');
   });
 
   registration.addEventListener('submit', async event => {
     event.preventDefault();
+    const done = setBusy(event.submitter, 'Тіркелуде…');
     const body = Object.fromEntries(new FormData(registration));
     const path = role === 'ROLE_OPERATOR' ? parcelsPath + '/on-behalf' : parcelsPath;
-    const parcel = await request(path, payload('POST', body));
-    if (!parcel) return;
-    registration.reset();
-    $('parcelSearch').reset();
-    $('clearParcelSearch').hidden = true;
-    note('parcelFeedback', 'Parcel registered.');
-    await loadParcels();
-    await loadDetail(parcel.id);
+    note('parcelFeedback', '');
+    try {
+      const parcel = await request(path, payload('POST', body));
+      if (!parcel) return;
+      registration.reset();
+      $('parcelSearch').reset();
+      appliedTracking = '';
+      $('clearParcelSearch').hidden = true;
+      note('parcelFeedback', 'Жөнелтілім тіркелді.');
+      await loadParcels(true);
+      await loadDetail(parcel.id, true);
+    } finally {
+      done();
+    }
   });
 
   editor.addEventListener('submit', async event => {
     event.preventDefault();
     const id = detailId;
+    const done = setBusy(event.submitter, 'Сақталуда…');
     const details = Object.fromEntries(new FormData(editor));
     for (const key of Object.keys(details)) {
       if (details[key] === '') details[key] = null;
     }
     if (details.weightKg !== null) details.weightKg = Number(details.weightKg);
-    const updated = await request(`${parcelsPath}/${id}/details`, payload('PUT', details));
-    if (!updated || detailId !== id) return;
-    note('parcelFeedback', 'Parcel details saved.');
-    await loadParcels($('parcelSearch').elements.tracking.value.trim());
-    await loadDetail(id);
+    note('detailFeedback', '');
+    try {
+      const updated = await request(`${parcelsPath}/${id}/details`, payload('PUT', details), 'detailFeedback');
+      if (!updated || detailId !== id) return;
+      note('detailFeedback', 'Жөнелтілім деректері сақталды.');
+      await Promise.all([loadParcels(), loadDetail(id)]);
+    } finally {
+      done();
+    }
   });
 
   transition.elements.status.addEventListener('change', transitionFacilities);
@@ -315,21 +440,21 @@ export function setupParcelWorkspace(api) {
     const id = detailId;
     const currentSession = session;
     const { status, facilityId } = transition.elements;
-    const options = payload('PUT', { status: status.value, facilityId: facilityId.value || null });
-    if (pendingTransition?.body !== options.body || pendingTransition.id !== id) {
+    const options = payload('PUT', { status: status.value, facilityId: facilityId.disabled ? null : facilityId.value || null });
+    if (pendingTransition?.id !== id || pendingTransition?.body !== options.body) {
       pendingTransition = { id, body: options.body, key: crypto.randomUUID() };
     }
     options.headers['Idempotency-Key'] = pendingTransition.key;
-    transitionButton.disabled = true;
+    const done = setBusy(transitionButton, 'Сақталуда…');
     note('transitionFeedback', '');
     try {
       const updated = await request(`${parcelsPath}/${id}/status`, options, 'transitionFeedback');
       if (!updated || currentSession !== session || detailId !== id) return;
       pendingTransition = undefined;
-      note('transitionFeedback', 'Status updated.');
-      await Promise.all([loadParcels($('parcelSearch').elements.tracking.value.trim()), loadDetail(id)]);
+      note('transitionFeedback', 'Мәртебе жаңартылды.');
+      await Promise.all([loadParcels(true), loadDetail(id)]);
     } finally {
-      if (currentSession === session) transitionButton.disabled = false;
+      done();
     }
   });
 
@@ -338,11 +463,16 @@ export function setupParcelWorkspace(api) {
     const body = Object.fromEntries(new FormData(facilityForm));
     const path = editingFacility ? `${facilitiesPath}/${editingFacility}` : facilitiesPath;
     if (editingFacility) body.active = facilityForm.elements.active.checked;
-    const result = await request(path, payload(editingFacility ? 'PUT' : 'POST', body), 'facilityFeedback');
-    if (!result) return;
-    note('facilityFeedback', 'Facility saved.');
-    editFacility();
-    await loadFacilities();
+    const done = setBusy(event.submitter, 'Сақталуда…');
+    try {
+      const result = await request(path, payload(editingFacility ? 'PUT' : 'POST', body), 'facilityFeedback');
+      if (!result) return;
+      note('facilityFeedback', 'Нысан сақталды.');
+      editFacility();
+      await loadFacilities();
+    } finally {
+      done();
+    }
   });
 
   $('cancelFacilityEdit').addEventListener('click', () => editFacility());
@@ -351,6 +481,9 @@ export function setupParcelWorkspace(api) {
     session?.abort();
     session = undefined;
     role = undefined;
+    ++listRevision;
+    visibleParcels = [];
+    appliedTracking = '';
     detailId = undefined;
     ++detailRevision;
     selectedParcel = pendingTransition = undefined;
@@ -368,6 +501,8 @@ export function setupParcelWorkspace(api) {
     $('trackingProgress').replaceChildren();
     $('trackingHistory').replaceChildren();
     note('transitionFeedback', '');
+    note('detailFeedback', '');
+    note('overviewFeedback', '');
     $('facilityList').replaceChildren();
     note('parcelFeedback', '');
     note('parcelEmpty', '');
@@ -381,16 +516,17 @@ export function setupParcelWorkspace(api) {
     const client = role === 'ROLE_CLIENT';
     const operator = role === 'ROLE_OPERATOR';
     const admin = role === 'ROLE_ADMIN';
-    $('parcelHeading').textContent = client ? 'My Parcels' : 'Parcels';
-    $('parcelStats').hidden = !client;
+    $('parcelHeading').textContent = client ? 'Менің жөнелтілімдерім' : 'Жөнелтілімдер';
+    $('parcelsNavLabel').textContent = $('parcelHeading').textContent;
     $('statTotal').textContent = $('statActive').textContent = $('statDelivered').textContent = '—';
     registration.hidden = !client && !operator;
-    $('parcelRegisterHeading').textContent = client ? 'Add tracking number' : 'Register for a client';
+    $('parcelRegisterHeading').textContent = client ? 'Трек-нөмір қосу' : 'Клиентке жөнелтілім тіркеу';
     $('parcelClientLabel').hidden = !operator;
     registration.elements.clientUsername.disabled = !operator;
     registration.elements.clientUsername.required = operator;
-    $('facilities').hidden = $('facilitiesLink').hidden = !admin;
-    void loadParcels();
+    $('statWarehouses').textContent = $('statPickupPoints').textContent = '—';
+    note('parcelEmpty', 'Жөнелтілімдер жүктелуде…');
+    void loadParcels(true);
     if (admin) void loadFacilities();
   }
 

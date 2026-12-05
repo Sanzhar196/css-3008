@@ -1,77 +1,117 @@
 <!doctype html>
-<html lang="en">
+<html lang="kk">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PostTrack · Sign in</title>
+    <link rel="icon" href="data:,">
+    <title>PostTrack · Жеке кабинет</title>
     <link rel="stylesheet" href="/app.css">
   </head>
   <body>
-    <header class="topbar">
-      <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>PostTrack</a>
-    </header>
-    <main>
-      <section class="card">
-        <form id="login">
-          <h1>Sign in</h1>
-          <label>
-            Username
-            <input id="username" required autocomplete="username">
+    <main id="auth" class="auth-layout">
+      <section class="auth-content">
+        <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Post<span>Track</span></a>
+        <form id="login" class="auth-form" method="post">
+          <h1>Жеке кабинетке кіру</h1>
+          <p class="muted">Жөнелтілімдеріңізді басқару үшін аккаунтыңызға кіріңіз.</p>
+          <label>Пайдаланушы аты
+            <input id="username" required autocomplete="username" autocapitalize="none">
           </label>
-          <label>
-            Password
+          <label>Құпиясөз
             <input id="password" type="password" required autocomplete="current-password">
           </label>
-          <button type="submit">Sign in</button>
-          <p class="switch">New here? <a href="/register.html">Create client account →</a></p>
+          <p id="loginFeedback" class="notice" role="status" hidden></p>
+          <button type="submit">Кіру</button>
+          <p class="switch">Аккаунтыңыз жоқ па? <a href="/register.html">Тіркелу</a></p>
         </form>
+      </section>
+      <aside class="auth-visual">
+          <div class="auth-art" aria-hidden="true">
+            <span class="route route-a"></span><span class="route route-b"></span>
+            <span class="route-point point-a"></span><span class="route-point point-b"></span>
+            <span class="route-point point-c"></span><span class="parcel-cube"></span>
+          </div>
+          <div class="auth-caption">
+            <h2>Жөнелтіліміңіз<br>әрдайым бақылауда</h2>
+            <p>Маркетплейс тапсырыстарын қосып, жеткізудің әр кезеңін қадағалаңыз.</p>
+          </div>
+        </aside>
+    </main>
 
-        <div id="session" hidden>
-          <h1 id="welcome">Welcome</h1>
-          <nav class="account-nav" aria-label="Workspace">
-            <a href="#parcels">Parcels</a>
-            <a id="facilitiesLink" href="#facilities" hidden>Facilities</a>
-            <a id="operatorsLink" href="#operators" hidden>Manage operators</a>
-            <a id="requestsLink" href="#requests" hidden>Purchase requests</a>
-            <a href="#profile">Profile</a>
-            <button type="button" id="logout" class="secondary">Log out</button>
-          </nav>
-
-          <section id="parcelStats" class="parcel-stats" aria-label="Parcel statistics" hidden>
-            <div><strong id="statTotal">—</strong><span>Total</span></div>
-            <div><strong id="statActive">—</strong><span>Active</span></div>
-            <div><strong id="statDelivered">—</strong><span>Delivered</span></div>
+    <div id="session" class="shell" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="#overview"><span class="mark" aria-hidden="true"></span>Post<span>Track</span></a>
+        <button id="navToggle" type="button" class="secondary nav-toggle" aria-controls="workspaceNav" aria-expanded="false">Мәзір</button>
+        <nav id="workspaceNav" aria-label="Негізгі навигация">
+          <a href="#overview" data-page="overview"><span class="nav-icon" aria-hidden="true">▦</span> <span>Шолу</span></a>
+          <a href="#parcels" data-page="parcels"><span class="nav-icon" aria-hidden="true">◇</span> <span id="parcelsNavLabel">Жөнелтілімдер</span></a>
+          <a id="facilitiesLink" href="#facilities" data-page="facilities" hidden><span class="nav-icon" aria-hidden="true">⌂</span> <span>Нысандар</span></a>
+          <a id="operatorsLink" href="#operators" data-page="operators" hidden><span class="nav-icon" aria-hidden="true">⊕</span> <span>Операторлар</span></a>
+          <a id="requestsLink" href="#requests" data-page="requests" hidden><span class="nav-icon" aria-hidden="true">≡</span> <span>Сатып алу өтінімдері</span></a>
+          <a href="#profile" data-page="profile"><span class="nav-icon" aria-hidden="true">◎</span> <span>Профиль</span></a>
+        </nav>
+      </aside>
+      <div class="workspace">
+        <header class="workspace-bar">
+          <span id="pageLabel">Шолу</span>
+          <div class="account-actions">
+            <a href="#profile" class="profile-chip" aria-label="Аккаунт профилі"><span id="avatar" aria-hidden="true"></span><span id="headerUsername"></span></a>
+            <button type="button" id="logout" class="secondary">Шығу</button>
+          </div>
+        </header>
+        <main class="workspace-content">
+          <section id="overview" data-view tabindex="-1">
+            <div class="dashboard-hero">
+              <div><p id="roleLabel" class="role-label"></p><h1 id="welcome"></h1>
+                <p id="welcomeNote"></p><a class="primary-link" href="#parcels">Жөнелтілімдерге өту <span aria-hidden="true">→</span></a>
+              </div>
+              <div class="dashboard-art" aria-hidden="true"><span class="route route-a"></span><span class="route route-b"></span><span class="route-point point-a"></span><span class="route-point point-c"></span><span class="parcel-cube"></span></div>
+            </div>
+            <h2 class="section-title">Жөнелтілім статистикасы</h2>
+            <p id="overviewFeedback" class="notice" role="status" hidden></p>
+            <div class="parcel-stats" aria-label="Жөнелтілім статистикасы">
+              <article><span class="metric-icon" aria-hidden="true">◇</span><span>Барлық жөнелтілім</span><strong id="statTotal">—</strong></article>
+              <article><span class="metric-icon blue" aria-hidden="true">↗</span><span>Белсенді жөнелтілім</span><strong id="statActive">—</strong></article>
+              <article><span class="metric-icon" aria-hidden="true">✓</span><span>Тапсырылды</span><strong id="statDelivered">—</strong></article>
+            </div>
+            <div id="adminStats" class="parcel-stats admin-stats" aria-label="Басқару статистикасы" hidden>
+              <article><span class="metric-icon blue" aria-hidden="true">◎</span><span>Белсенді операторлар</span><strong id="statOperators">—</strong></article>
+              <article><span class="metric-icon amber" aria-hidden="true">⌂</span><span>Белсенді қоймалар</span><strong id="statWarehouses">—</strong></article>
+              <article><span class="metric-icon" aria-hidden="true">⌖</span><span>Белсенді алу пункттері</span><strong id="statPickupPoints">—</strong></article>
+            </div>
+            <aside class="future-note"><strong>Жоспарлануда</strong><span>Жеткізу құнын есептеу және төлем.</span></aside>
           </section>
 
-          <section id="parcels" class="actions">
-            <h2 id="parcelHeading">My Parcels</h2>
-            <p id="parcelFeedback" role="status" hidden></p>
+          <section id="parcels" class="view" data-view tabindex="-1" hidden>
+            <div class="page-heading"><h1 id="parcelHeading">Менің жөнелтілімдерім</h1></div>
+            <p id="parcelFeedback" class="notice" role="status" hidden></p>
             <div class="parcel-workspace">
-              <div>
-                <form id="parcelSearch">
-                  <label>Search by tracking number<input name="tracking" maxlength="64"></label>
-                  <button type="submit" class="secondary">Search</button>
-                  <button type="button" class="secondary" id="clearParcelSearch" hidden>Clear search</button>
+              <div class="card list-card">
+                <form id="parcelSearch" class="search-form">
+                  <label>Трек-нөмір бойынша іздеу<input name="tracking" maxlength="64"></label>
+                  <button type="submit">Іздеу</button>
+                  <label>Мәртебе бойынша сүзгі<select id="statusFilter"><option value="">Барлық мәртебе</option></select></label>
+                  <button type="button" class="secondary" id="clearParcelSearch" hidden>Іздеуді тазарту</button>
                 </form>
-                <p id="parcelEmpty" role="status" hidden></p>
-                <ul id="parcelList" class="plain-list"></ul>
+                <p id="parcelEmpty" class="empty-state" role="status" hidden></p>
+                <ul id="parcelList" class="plain-list parcel-list"></ul>
               </div>
-              <form id="parcelRegister" hidden>
-                <h3 id="parcelRegisterHeading">Add tracking number</h3>
-                <label id="parcelClientLabel" hidden>Client username
+              <form id="parcelRegister" class="card" hidden>
+                <h3 id="parcelRegisterHeading">Трек-нөмір қосу</h3>
+                <label id="parcelClientLabel" hidden>Клиенттің пайдаланушы аты
                   <input name="clientUsername" maxlength="32" autocomplete="off">
                 </label>
-                <label>Marketplace
-                  <input name="marketplace" maxlength="64" required placeholder="Example: AliExpress">
+                <label>Маркетплейс
+                  <input name="marketplace" maxlength="64" required placeholder="Мысалы, AliExpress">
                 </label>
-                <label>External tracking number
+                <label>Сыртқы трек-нөмір
                   <input name="externalTrackingNumber" maxlength="64" required spellcheck="false">
                 </label>
-                <button type="submit">Register parcel</button>
+                <button type="submit">Жөнелтілімді тіркеу</button>
               </form>
             </div>
-            <section id="parcelDetail" class="detail-panel" hidden>
-              <h3>Parcel details</h3>
+            <section id="parcelDetail" class="card detail-panel" tabindex="-1" hidden>
+              <h3>Жөнелтілім туралы ақпарат</h3>
               <dl id="parcelFields"></dl>
               <section class="tracking-panel" lang="kk" aria-labelledby="trackingHeading">
                 <h3 id="trackingHeading">Жеткізу барысы</h3>
@@ -82,94 +122,101 @@
                 <ol id="trackingHistory" class="tracking-history"></ol>
               </section>
               <form id="parcelTransition" hidden>
-                <h3>Update parcel status</h3>
-                <p id="transitionFeedback" role="status" hidden></p>
-                <p id="transitionEmpty" hidden>No further status transitions are available.</p>
+                <h3>Мәртебені өзгерту</h3>
+                <p id="transitionFeedback" class="notice" role="status" hidden></p>
+                <p id="transitionEmpty" hidden>Келесі мәртебе қолжетімді емес.</p>
                 <div id="transitionControls" class="form-grid">
-                  <label>Next status<select name="status" required></select></label>
-                  <label id="transitionFacilityLabel" hidden>Transition facility<select name="facilityId"></select></label>
-                  <button type="submit">Update status</button>
+                  <label>Келесі мәртебе<select name="status" required></select></label>
+                  <label id="transitionFacilityLabel" hidden>Ауысу нысаны<select name="facilityId"></select></label>
+                  <button type="submit">Мәртебені сақтау</button>
                 </div>
               </form>
               <form id="parcelEdit" hidden>
-                <h3>Assign parcel details</h3>
+                <h3>Жөнелтілім деректерін өңдеу</h3>
+                <p id="detailFeedback" class="notice" role="status" hidden></p>
                 <div class="form-grid">
-                  <label>Product name<input name="productName" maxlength="200"></label>
-                  <label>Measured weight (kg)<input name="weightKg" type="number" min="0.001" max="9999999.999" step="0.001"></label>
-                  <label>Origin<input name="origin" maxlength="120"></label>
-                  <label>Destination<input name="destination" maxlength="120"></label>
-                  <label>Current facility<select name="currentFacilityId"></select></label>
-                  <label>Destination pickup point<select name="destinationPickupPointId"></select></label>
+                  <label>Тауар атауы<input name="productName" maxlength="200"></label>
+                  <label>Өлшенген салмақ (кг)<input name="weightKg" type="number" min="0.001" max="9999999.999" step="0.001"></label>
+                  <label>Жөнелтілген жер<input name="origin" maxlength="120"></label>
+                  <label>Межелі жер<input name="destination" maxlength="120"></label>
+                  <label>Ағымдағы нысан<select name="currentFacilityId"></select></label>
+                  <label>Межелі алу пункті<select name="destinationPickupPointId"></select></label>
                 </div>
-                <button type="submit">Save parcel details</button>
+                <button type="submit">Деректерді сақтау</button>
               </form>
             </section>
           </section>
 
-          <section id="facilities" class="actions" hidden>
-            <h2>Facilities</h2>
-            <p id="facilityFeedback" role="status" hidden></p>
-            <ul id="facilityList" class="plain-list"></ul>
-            <form id="facilityForm">
-              <h3 id="facilityFormTitle">Add facility</h3>
+          <section id="facilities" class="view" data-view tabindex="-1" hidden>
+            <h1>Қоймалар мен алу пункттері</h1>
+            <p id="facilityFeedback" class="notice" role="status" hidden></p>
+            <div class="management-grid">
+              <div class="card"><h2>Нысандар тізімі</h2>
+            <ul id="facilityList" class="plain-list"></ul></div>
+            <form id="facilityForm" class="card">
+              <h3 id="facilityFormTitle">Нысан қосу</h3>
               <div class="form-grid">
-                <label>Facility code<input name="code" minlength="2" maxlength="24" required></label>
-                <label>Type<select name="type" required>
-                  <option value="WAREHOUSE">Warehouse</option>
-                  <option value="PICKUP_POINT">Pickup point</option>
+                <label>Нысан коды<input name="code" minlength="2" maxlength="24" required></label>
+                <label>Нысан түрі<select name="type" required>
+                  <option value="WAREHOUSE">Қойма</option>
+                  <option value="PICKUP_POINT">Алу пункті</option>
                 </select></label>
-                <label>Name<input name="name" maxlength="120" required></label>
-                <label>City<input name="city" maxlength="100" required></label>
-                <label>Address<input name="address" maxlength="250" required></label>
-                <label class="check-field" id="facilityActiveLabel" hidden><input name="active" type="checkbox" checked> Active</label>
+                <label>Атауы<input name="name" maxlength="120" required></label>
+                <label>Қала<input name="city" maxlength="100" required></label>
+                <label>Мекенжай<input name="address" maxlength="250" required></label>
+                <label class="check-field" id="facilityActiveLabel" hidden><input name="active" type="checkbox" checked> Белсенді</label>
               </div>
-              <button type="submit">Save facility</button>
-              <button type="button" class="secondary" id="cancelFacilityEdit" hidden>Cancel edit</button>
-            </form>
+              <button type="submit">Нысанды сақтау</button>
+              <button type="button" class="secondary" id="cancelFacilityEdit" hidden>Өзгерістен бас тарту</button>
+            </form></div>
           </section>
 
-          <section id="operators" class="actions" hidden>
-            <h3>Operators</h3>
-            <form id="createOperator">
-              <label>Username <input id="operatorUsername" autocomplete="off" required minlength="3" maxlength="32"></label>
-              <label>Password <input id="operatorPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="72"></label>
-              <button type="submit">Create operator</button>
+          <section id="operators" class="view" data-view tabindex="-1" hidden>
+            <h1>Операторларды басқару</h1>
+            <p id="operatorFeedback" class="notice" role="status" hidden></p>
+            <div class="management-grid"><div class="card"><h2>Операторлар тізімі</h2>
+            <ul id="operatorList" class="plain-list"></ul>
+            <button type="button" id="loadOperators" class="secondary">Тізімді жаңарту</button></div>
+            <form id="createOperator" class="card"><h2>Оператор қосу</h2>
+              <label>Пайдаланушы аты <input id="operatorUsername" autocomplete="off" required minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,31}"></label>
+              <label>Құпиясөз <input id="operatorPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="72"></label>
+              <button type="submit">Операторды қосу</button>
             </form>
-            <button type="button" id="loadOperators" class="secondary">Refresh operators</button>
-            <ul id="operatorList"></ul>
-          </section>
-
-          <section id="requests" class="actions" hidden>
-            <h3>Create purchase request</h3>
-            <label>
-              Business key
-              <input id="businessKey">
-            </label>
-            <label>
-              Title
-              <input id="title" value="Demo purchase">
-            </label>
-            <button id="create">Create request</button>
-
-            <div id="approval" hidden>
-              <h3>Approve purchase request</h3>
-              <label>
-                Request UUID
-                <input id="requestId" placeholder="Created request ID">
-              </label>
-              <button id="approve" class="secondary">Approve</button>
             </div>
           </section>
 
-          <section id="profile" class="actions">
-            <h2>Profile</h2>
-            <p id="identity"></p>
-          </section>
-        </div>
-      </section>
+          <section id="requests" class="view" data-view tabindex="-1" hidden>
+            <h1>Сатып алу өтінімдері</h1>
+            <div class="card legacy-card">
+            <h2>Өтінім жасау</h2>
+            <label>
+              Өтінім коды
+              <input id="businessKey">
+            </label>
+            <label>
+              Атауы
+              <input id="title" maxlength="200">
+            </label>
+            <button id="create">Өтінім жасау</button>
 
-      <pre id="result" aria-live="polite" hidden></pre>
-    </main>
+            <div id="approval" hidden>
+              <h3>Сатып алу өтінімін мақұлдау</h3>
+              <label>
+                Өтінім UUID
+                <input id="requestId" placeholder="Өтінім идентификаторы">
+              </label>
+              <button id="approve" class="secondary">Мақұлдау</button>
+            </div>
+            <p id="result" class="notice" role="status" hidden></p></div>
+          </section>
+
+          <section id="profile" class="view" data-view tabindex="-1" hidden>
+            <h1>Аккаунт профилі</h1>
+            <div class="card profile-card"><dl><dt>Пайдаланушы аты</dt><dd id="identity"></dd><dt>Рөл</dt><dd id="identityRole"></dd></dl></div>
+          </section>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/app.js"></script>
   </body>
 </html>
