@@ -54,7 +54,20 @@ public class ParcelEntity {
         destination = details.destination();
         currentFacilityId = details.currentFacilityId();
         destinationPickupPointId = details.destinationPickupPointId();
-        updatedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        touch();
+    }
+
+    void transitionTo(ParcelStatus next, UUID facilityId) {
+        status = next;
+        currentFacilityId = facilityId;
+        touch();
+    }
+
+    private void touch() {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (now.isAfter(updatedAt)) {
+            updatedAt = now;
+        }
     }
 
     public UUID getId() { return id; }

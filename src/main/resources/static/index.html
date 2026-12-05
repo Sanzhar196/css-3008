@@ -73,6 +73,24 @@
             <section id="parcelDetail" class="detail-panel" hidden>
               <h3>Parcel details</h3>
               <dl id="parcelFields"></dl>
+              <section class="tracking-panel" lang="kk" aria-labelledby="trackingHeading">
+                <h3 id="trackingHeading">Жеткізу барысы</h3>
+                <p id="trackingSummary"></p>
+                <ol id="trackingProgress" class="tracking-progress"></ol>
+                <h3>Жөнелтілім тарихы</h3>
+                <p id="trackingEmpty" role="status" hidden></p>
+                <ol id="trackingHistory" class="tracking-history"></ol>
+              </section>
+              <form id="parcelTransition" hidden>
+                <h3>Update parcel status</h3>
+                <p id="transitionFeedback" role="status" hidden></p>
+                <p id="transitionEmpty" hidden>No further status transitions are available.</p>
+                <div id="transitionControls" class="form-grid">
+                  <label>Next status<select name="status" required></select></label>
+                  <label id="transitionFacilityLabel" hidden>Transition facility<select name="facilityId"></select></label>
+                  <button type="submit">Update status</button>
+                </div>
+              </form>
               <form id="parcelEdit" hidden>
                 <h3>Assign parcel details</h3>
                 <div class="form-grid">

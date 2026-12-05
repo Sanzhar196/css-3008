@@ -3,6 +3,7 @@ package org.narxoz.parcel;
 import org.hibernate.exception.ConstraintViolationException;
 import org.narxoz.facility.FacilityService;
 import org.narxoz.facility.FacilityType;
+import org.narxoz.domain.InvalidTransition;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -57,6 +59,99 @@ public class ParcelService {
     public ParcelResponse get(Authentication auth, UUID id) {
         return parcels.find(id, ownerScope(auth)).map(ParcelResponse::from)
                 .orElseThrow(ParcelService::missing);
+    }
+
+    @PreAuthorize("hasAnyRole('CLIENT', 'OPERATOR', 'ADMIN')")
+    @Transactional(readOnly = true)
+    public List<ParcelEventResponse> history(Authentication auth, UUID id) {
+        String owner = ownerScope(auth);
+        parcels.find(id, owner).orElseThrow(ParcelService::missing);
+        return parcels.history(id, owner.isEmpty());
+    }
+
+    @PreAuthorize("hasRole('OPERATOR')")
+    @Transactional(readOnly = true)
+    public List<ParcelStatus> availableTransitions(UUID id) {
+        ParcelEntity parcel = parcels.find(id, "").orElseThrow(ParcelService::missing);
+        return ParcelStatusPolicy.allowedAfter(parcel.getStatus());
+    }
+
+    @PreAuthorize("hasRole('OPERATOR')")
+    @Transactional
+    public ParcelResponse changeStatus(Authentication auth, UUID id, ParcelStatus next,
+                                       UUID requestedFacility, UUID transitionKey) {
+        ParcelEntity parcel = parcels.lock(id).orElseThrow(ParcelService::missing);
+        if (transitionKey != null) {
+            var applied = parcels.appliedTransition(id, transitionKey);
+            if (applied.isPresent()) {
+                if (applied.get().status() != next
+                        || !Objects.equals(applied.get().requestedFacilityId(), requestedFacility)) {
+                    throw new InvalidTransition("idempotency key was used for a different status update");
+                }
+                return ParcelResponse.from(parcel);
+            }
+        }
+        ParcelStatus previous = parcel.getStatus();
+        if (previous == next) {
+            if (requestedFacility != null && !requestedFacility.equals(parcel.getCurrentFacilityId())) {
+                throw new InvalidTransition("a repeated status update cannot change the facility");
+            }
+            return ParcelResponse.from(parcel);
+        }
+        if (!ParcelStatusPolicy.allows(previous, next)) {
+            throw new InvalidTransition(previous + " -> " + next + " is forbidden");
+        }
+
+        UUID facility = transitionFacility(parcel, next, requestedFacility);
+        String location = facilities.location(facility);
+        parcel.transitionTo(next, facility);
+        parcels.appendTransition(parcel, previous, auth.getName(), location, transitionKey, requestedFacility);
+        return ParcelResponse.from(parcel);
+    }
+
+    private UUID transitionFacility(ParcelEntity parcel, ParcelStatus next, UUID requested) {
+        UUID current = parcel.getCurrentFacilityId();
+        UUID pickup = parcel.getDestinationPickupPointId();
+        return switch (next) {
+            case AT_WAREHOUSE -> {
+                UUID warehouse = requested == null ? current : requested;
+                if (warehouse == null) {
+                    throw invalidFacility("an active warehouse is required");
+                }
+                facilities.requireActive(warehouse, FacilityType.WAREHOUSE);
+                yield warehouse;
+            }
+            case AT_DESTINATION -> {
+                if (requested == null) {
+                    throw invalidFacility("choose the arrival facility");
+                }
+                var arrival = facilities.requireActive(requested, null);
+                if (arrival.type() == FacilityType.PICKUP_POINT && !requested.equals(pickup)) {
+                    throw invalidFacility("arrival at a pickup point must use the assigned destination pickup point");
+                }
+                yield requested;
+            }
+            case READY_FOR_PICKUP, DELIVERED -> {
+                if (pickup == null || (requested != null && !requested.equals(pickup))) {
+                    throw invalidFacility("an assigned destination pickup point is required");
+                }
+                facilities.requireActive(pickup, FacilityType.PICKUP_POINT);
+                if (next == ParcelStatus.DELIVERED && !pickup.equals(current)) {
+                    throw invalidFacility("the parcel must be at its assigned pickup point before delivery");
+                }
+                yield pickup;
+            }
+            case IN_TRANSIT, CUSTOMS, CANCELLED, REGISTERED -> {
+                if (requested != null) {
+                    throw invalidFacility("this transition keeps the last facility");
+                }
+                yield current;
+            }
+        };
+    }
+
+    private static ResponseStatusException invalidFacility(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
     @PreAuthorize("hasRole('OPERATOR')")

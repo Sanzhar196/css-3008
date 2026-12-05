@@ -108,6 +108,9 @@ outstanding tokens. Re-enabling the operator requires signing in again.
 | `POST /api/v1/parcels/on-behalf` | OPERATOR | Register for an active client using `clientUsername`, `marketplace` and `externalTrackingNumber`. |
 | `GET /api/v1/parcels` | CLIENT, OPERATOR, ADMIN | List parcels. Optional `trackingNumber` matches the internal or marketplace number. Clients see only their own rows. |
 | `GET /api/v1/parcels/{id}` | CLIENT, OPERATOR, ADMIN | Read parcel details. A parcel outside a client's scope returns 404. |
+| `GET /api/v1/parcels/{id}/history` | CLIENT, OPERATOR, ADMIN | Read tracking events from oldest to newest. Clients can read only their own parcel history and see no actor usernames. |
+| `GET /api/v1/parcels/{id}/transitions` | OPERATOR | Read the next statuses allowed by the current parcel status. Facility requirements still apply. |
+| `PUT /api/v1/parcels/{id}/status` | OPERATOR | Set `status` and optionally `facilityId`. An optional UUID `Idempotency-Key` allows a retry even after the parcel advances. |
 | `PUT /api/v1/parcels/{id}/details` | OPERATOR | Replace product, weight in kg, cities or locations, current facility and destination pickup point. Use null for an unassigned value. |
 | `GET /api/v1/facilities` | OPERATOR, ADMIN | List facilities. Operators see active facilities; admins also see inactive ones. |
 | `POST /api/v1/facilities` | ADMIN | Create a warehouse or pickup point. |
@@ -136,8 +139,23 @@ manage facilities, and continue managing operators.
 | READY_FOR_PICKUP | DELIVERED |
 | DELIVERED, CANCELLED | Terminal |
 
-Phase 3 records the initial event and exposes the current status. Operational
-status update endpoints and the full tracking timeline are Phase 4 work.
+For `AT_WAREHOUSE`, select an active warehouse or reuse the current active warehouse.
+For `AT_DESTINATION`, select an active arrival facility. If it is a pickup point,
+it must match the parcel's assigned destination pickup point. `READY_FOR_PICKUP`
+uses the assigned active pickup point. `DELIVERED` requires the parcel to already
+be at that point. Transit, customs and cancellation retain the last facility.
+
+PostgreSQL locks the parcel row while the status and tracking event are saved in
+one transaction. A request that repeats the current status and facility adds
+zero events. Retrying a successful change with the same UUID key and payload
+returns the latest parcel state and adds zero events. An invalid transition or
+key reuse with a different payload returns `409 INVALID_TRANSITION`. Invalid
+facility selections return `400 VALIDATION`. Errors include a correlation ID.
+
+The timeline records the authenticated actor, a server timestamp and the
+facility address at the time of the event. Earlier events with no recorded
+facility display no location. The dashboard uses the API for current status,
+delivery progress and chronological history.
 
 ## Downstream
 

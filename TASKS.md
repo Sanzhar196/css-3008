@@ -44,8 +44,10 @@ facilities.
 
 ## Phase 4 — Operational status and tracking timeline
 
-Add authorized status transition operations and display the full tracking
-history in the existing HTML, CSS and JavaScript.
+Operators change statuses according to the transition policy. PostgreSQL
+serializes updates per parcel and persists status and history together.
+Clients read only their own timeline. Admins and operators can read all parcel
+histories. The existing dashboard displays progress, event dates and locations.
 
 ## Phase 5 — Retire purchase-specific behavior
 

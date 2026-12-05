@@ -55,19 +55,33 @@ public class FacilityService {
     }
 
     /** Called inside the parcel write transaction to keep the facility active through assignment. */
-    public void requireActive(UUID id, FacilityType requiredType) {
+    public Facility requireActive(UUID id, FacilityType requiredType) {
         if (id == null) {
-            return;
+            return null;
         }
-        FacilityType type = jdbc.query("""
-                SELECT type FROM facilities WHERE id = ? AND active FOR SHARE
-                """, rows -> rows.next() ? FacilityType.valueOf(rows.getString("type")) : null, id);
-        if (type == null) {
+        Facility facility = jdbc.query("""
+                SELECT id, code, type, name, city, address, active
+                FROM facilities WHERE id = ? AND active FOR SHARE
+                """, rows -> rows.next() ? read(rows) : null, id);
+        if (facility == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "facility must exist and be active");
         }
-        if (requiredType != null && type != requiredType) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "destination facility must be a pickup point");
+        if (requiredType != null && facility.type() != requiredType) {
+            String message = requiredType == FacilityType.PICKUP_POINT
+                    ? "destination facility must be a pickup point" : "facility must be a warehouse";
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
         }
+        return facility;
+    }
+
+    public String location(UUID id) {
+        if (id == null) {
+            return null;
+        }
+        return jdbc.query("""
+                SELECT id, code, type, name, city, address, active
+                FROM facilities WHERE id = ? FOR SHARE
+                """, rows -> rows.next() ? read(rows).location() : null, id);
     }
 
     private static Facility read(ResultSet rows) throws SQLException {
@@ -77,5 +91,9 @@ public class FacilityService {
     }
 
     public record Facility(UUID id, String code, FacilityType type, String name, String city, String address,
-                           boolean active) {}
+                           boolean active) {
+        public String location() {
+            return code + " · " + name + " · " + city + ", " + address;
+        }
+    }
 }

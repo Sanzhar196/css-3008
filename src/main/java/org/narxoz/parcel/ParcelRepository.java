@@ -56,6 +56,43 @@ public class ParcelRepository {
         return Optional.ofNullable(entities.find(ParcelEntity.class, id, LockModeType.PESSIMISTIC_WRITE));
     }
 
+    List<ParcelEventResponse> history(UUID parcelId, boolean includeActor) {
+        return jdbc.query("""
+                SELECT id, from_status, to_status, occurred_at, facility_id, facility_location, actor_username
+                FROM parcel_events WHERE parcel_id = ? ORDER BY occurred_at, id
+                """, (row, index) -> {
+                    String previous = row.getString("from_status");
+                    return new ParcelEventResponse(row.getLong("id"),
+                            previous == null ? null : ParcelStatus.valueOf(previous),
+                            ParcelStatus.valueOf(row.getString("to_status")),
+                            row.getObject("occurred_at", OffsetDateTime.class).toInstant(),
+                            row.getObject("facility_id", UUID.class), row.getString("facility_location"),
+                            includeActor ? row.getString("actor_username") : null);
+                }, parcelId);
+    }
+
+    Optional<AppliedTransition> appliedTransition(UUID parcelId, UUID transitionKey) {
+        return jdbc.query("""
+                SELECT to_status, requested_facility_id FROM parcel_events
+                WHERE parcel_id = ? AND transition_key = ?
+                """, row -> row.next() ? Optional.of(new AppliedTransition(
+                ParcelStatus.valueOf(row.getString("to_status")),
+                row.getObject("requested_facility_id", UUID.class))) : Optional.empty(), parcelId, transitionKey);
+    }
+
+    void appendTransition(ParcelEntity parcel, ParcelStatus previous, String actor, String location,
+                          UUID transitionKey, UUID requestedFacilityId) {
+        jdbc.update("""
+                INSERT INTO parcel_events (parcel_id, actor_username, from_status, to_status, occurred_at,
+                    facility_id, facility_location, transition_key, requested_facility_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, parcel.getId(), actor, previous.name(), parcel.getStatus().name(),
+                OffsetDateTime.ofInstant(parcel.getUpdatedAt(), ZoneOffset.UTC), parcel.getCurrentFacilityId(),
+                location, transitionKey, requestedFacilityId);
+    }
+
+    record AppliedTransition(ParcelStatus status, UUID requestedFacilityId) {}
+
     boolean activeClientExists(String username) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (

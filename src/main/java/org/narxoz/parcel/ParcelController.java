@@ -2,6 +2,7 @@ package org.narxoz.parcel;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -52,6 +54,23 @@ public class ParcelController {
         return parcels.get(auth, id);
     }
 
+    @GetMapping("/{id}/history")
+    public List<ParcelEventResponse> history(@PathVariable UUID id, Authentication auth) {
+        return parcels.history(auth, id);
+    }
+
+    @GetMapping("/{id}/transitions")
+    public List<ParcelStatus> transitions(@PathVariable UUID id) {
+        return parcels.availableTransitions(id);
+    }
+
+    @PutMapping("/{id}/status")
+    public ParcelResponse changeStatus(@PathVariable UUID id, @Valid @RequestBody StatusUpdate update,
+                                       @RequestHeader(name = "Idempotency-Key", required = false) UUID transitionKey,
+                                       Authentication auth) {
+        return parcels.changeStatus(auth, id, update.status(), update.facilityId(), transitionKey);
+    }
+
     @PutMapping("/{id}/details")
     public ParcelResponse updateDetails(@PathVariable UUID id, @Valid @RequestBody ParcelDetails details) {
         return parcels.updateDetails(id, details);
@@ -64,6 +83,8 @@ public class ParcelController {
     public record ClientRegistration(
             @NotBlank @Pattern(regexp = MARKETPLACE_PATTERN) String marketplace,
             @NotBlank @Pattern(regexp = TRACKING_PATTERN) String externalTrackingNumber) {}
+
+    public record StatusUpdate(@NotNull ParcelStatus status, UUID facilityId) {}
 
     public record OperatorRegistration(
             @NotBlank @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_.-]{2,31}") String clientUsername,

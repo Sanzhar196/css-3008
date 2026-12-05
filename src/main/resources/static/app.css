@@ -325,3 +325,45 @@ main.workspace {
     gap: 1.75rem;
   }
 }
+.tracking-panel {
+    margin-block: 1.5rem;
+}
+
+.tracking-progress {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: .5rem;
+    padding: 0;
+    list-style: none;
+}
+
+.tracking-progress li {
+    padding: .5rem .65rem;
+    border-top: .25rem solid currentColor;
+    opacity: .68;
+}
+
+.tracking-progress .visited {
+    border-color: #3ebd99;
+    opacity: 1;
+}
+
+.tracking-progress [aria-current="step"] {
+    border-color: #ff9e84;
+    font-weight: 700;
+    opacity: 1;
+}
+
+.tracking-history {
+    padding-inline-start: 1.5rem;
+}
+
+.tracking-history li {
+    margin-block: .65rem;
+    padding-inline-start: .25rem;
+}
+
+.tracking-history time,
+.tracking-history span {
+    display: block;
+}

@@ -21,6 +21,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.time.Instant;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -204,6 +208,152 @@ class ParcelManagementTest {
         }));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM parcels WHERE id = ?", Integer.class, id.get()));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM parcel_events WHERE parcel_id = ?", Integer.class, id.get()));
+    }
+
+    @Test
+    void operatorDeliversParcelAndHistoryPreservesTimesLocationsAndActors() throws Exception {
+        String id = create(client, "delivery").get("id").asText();
+        UUID warehouse = facility("WH", "WAREHOUSE");
+        UUID pickup = facility("PP", "PICKUP_POINT");
+        send(put(PARCELS + "/" + id + "/details"), operator, "OPERATOR",
+                Map.of("destinationPickupPointId", pickup)).andExpect(status().isOk());
+        mvc.perform(as(get(PARCELS + "/" + id + "/transitions"), operator, "OPERATOR"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0]").value("AT_WAREHOUSE"))
+                .andExpect(jsonPath("$[1]").value("CANCELLED"));
+
+        update(id, "AT_WAREHOUSE", warehouse, null).andExpect(status().isOk());
+        update(id, "IN_TRANSIT", null, null).andExpect(status().isOk());
+        update(id, "CUSTOMS", null, null).andExpect(status().isOk());
+        update(id, "AT_DESTINATION", pickup, null).andExpect(status().isOk());
+        update(id, "READY_FOR_PICKUP", null, null).andExpect(status().isOk());
+        update(id, "DELIVERED", null, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentFacilityId").value(pickup.toString()));
+
+        send(put(FACILITIES + "/" + warehouse), "admin-test", "ADMIN",
+                Map.of("name", "Renamed", "city", "Elsewhere", "address", "New address", "active", true))
+                .andExpect(status().isOk());
+        JsonNode events = body(mvc.perform(as(get(PARCELS + "/" + id + "/history"), "admin-test", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].facilityLocation").value(
+                        org.hamcrest.Matchers.containsString("WH · City, Address")))
+                .andExpect(jsonPath("$[1].actorUsername").value(operator)));
+        List<String> expected = List.of("REGISTERED", "AT_WAREHOUSE", "IN_TRANSIT", "CUSTOMS",
+                "AT_DESTINATION", "READY_FOR_PICKUP", "DELIVERED");
+        assertEquals(expected.size(), events.size());
+        for (int index = 0; index < expected.size(); index++) {
+            assertEquals(expected.get(index), events.get(index).get("toStatus").asText());
+            if (index > 0) {
+                assertEquals(expected.get(index - 1), events.get(index).get("fromStatus").asText());
+                assertTrue(Instant.parse(events.get(index - 1).get("occurredAt").asText())
+                        .isBefore(Instant.parse(events.get(index).get("occurredAt").asText())));
+            }
+        }
+        mvc.perform(as(get(PARCELS + "/" + id + "/transitions"), operator, "OPERATOR"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void deniesInvalidTransitionsAndFacilitiesWithoutRecordingEvents() throws Exception {
+        String id = create(client, "invalid-status").get("id").asText();
+        UUID pickup = facility("PP", "PICKUP_POINT");
+        UUID warehouse = facility("WH", "WAREHOUSE");
+        update(id, "DELIVERED", null, null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_TRANSITION"))
+                .andExpect(jsonPath("$.correlationId").value(CORRELATION));
+        update(id, "AT_WAREHOUSE", null, null).andExpect(status().isBadRequest());
+        update(id, "AT_WAREHOUSE", pickup, null).andExpect(status().isBadRequest());
+        update(id, "AT_WAREHOUSE", UUID.randomUUID(), null).andExpect(status().isBadRequest());
+        send(put(FACILITIES + "/" + warehouse), "admin-test", "ADMIN",
+                Map.of("name", "Warehouse", "city", "City", "address", "Address", "active", false))
+                .andExpect(status().isOk());
+        update(id, "AT_WAREHOUSE", warehouse, null).andExpect(status().isBadRequest());
+        assertEquals(1, countEvents(id));
+    }
+
+    @Test
+    void hidesOtherClientsHistoryAndRestrictsOperationalActionsToOperators() throws Exception {
+        String id = create(client, "private-history").get("id").asText();
+        String path = PARCELS + "/" + id;
+        mvc.perform(get(path + "/history")).andExpect(status().isUnauthorized());
+        mvc.perform(as(get(path + "/history"), otherClient, "CLIENT")).andExpect(status().isNotFound());
+        mvc.perform(as(get(path + "/history"), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].actorUsername").doesNotExist());
+        mvc.perform(as(get(path + "/history"), operator, "OPERATOR")).andExpect(status().isOk());
+        for (String role : List.of("CLIENT", "ADMIN")) {
+            String actor = role.equals("CLIENT") ? client : "admin-test";
+            mvc.perform(as(get(path + "/transitions"), actor, role)).andExpect(status().isForbidden());
+            send(put(path + "/status"), actor, role, Map.of("status", "CANCELLED"))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void repeatsOnlyRecordOneEventAndAnIdempotencyKeySurvivesLaterUpdates() throws Exception {
+        String id = create(client, "repeated").get("id").asText();
+        UUID warehouse = facility("WH", "WAREHOUSE");
+        UUID transitionKey = UUID.randomUUID();
+        update(id, "AT_WAREHOUSE", warehouse, transitionKey).andExpect(status().isOk());
+        update(id, "AT_WAREHOUSE", warehouse, null).andExpect(status().isOk());
+        update(id, "IN_TRANSIT", null, null).andExpect(status().isOk());
+        update(id, "AT_WAREHOUSE", warehouse, transitionKey).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_TRANSIT"));
+        update(id, "CUSTOMS", null, transitionKey).andExpect(status().isConflict());
+        assertEquals(3, countEvents(id));
+    }
+
+    @Test
+    void concurrentIdenticalUpdatesProduceOneTrackingEvent() throws Exception {
+        String id = create(client, "concurrent").get("id").asText();
+        UUID warehouse = facility("WH", "WAREHOUSE");
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Integer> submit = () -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new AssertionError("concurrent start timed out");
+                return update(id, "AT_WAREHOUSE", warehouse, null).andReturn().getResponse().getStatus();
+            };
+            var first = workers.submit(submit);
+            var second = workers.submit(submit);
+            try {
+                assertTrue(ready.await(5, TimeUnit.SECONDS));
+            } finally {
+                start.countDown();
+            }
+            assertEquals(200, first.get(10, TimeUnit.SECONDS));
+            assertEquals(200, second.get(10, TimeUnit.SECONDS));
+        }
+        assertEquals(2, countEvents(id));
+    }
+
+    @Test
+    void rollbackRestoresStatusAndRemovesTheNewEvent() throws Exception {
+        String id = create(client, "rollback-status").get("id").asText();
+        UUID warehouse = facility("WH", "WAREHOUSE");
+        transaction.executeWithoutResult(tx -> {
+            try {
+                update(id, "AT_WAREHOUSE", warehouse, UUID.randomUUID()).andExpect(status().isOk());
+                assertEquals(2, countEvents(id));
+                tx.setRollbackOnly();
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            }
+        });
+        assertEquals(1, countEvents(id));
+        mvc.perform(as(get(PARCELS + "/" + id), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REGISTERED"));
+    }
+
+    private int countEvents(String id) {
+        return jdbc.queryForObject("SELECT count(*) FROM parcel_events WHERE parcel_id = ?",
+                Integer.class, UUID.fromString(id));
+    }
+
+    private ResultActions update(String id, String next, UUID facilityId, UUID transitionKey) throws Exception {
+        var request = put(PARCELS + "/" + id + "/status");
+        if (transitionKey != null) request.header("Idempotency-Key", transitionKey.toString());
+        var data = facilityId == null ? Map.of("status", next) : Map.of("status", next, "facilityId", facilityId);
+        return send(request, operator, "OPERATOR", data);
     }
 
     private JsonNode create(String owner, String suffix) throws Exception {

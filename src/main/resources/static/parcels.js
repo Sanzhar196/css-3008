@@ -2,9 +2,18 @@ const parcelsPath = '/api/v1/parcels';
 const facilitiesPath = '/api/v1/facilities';
 const $ = id => document.getElementById(id);
 
-function displayStatus(status) {
-  return status.replaceAll('_', ' ').toLowerCase().replace(/^./, first => first.toUpperCase());
-}
+const statusLabels = {
+  REGISTERED: 'Тіркелді',
+  AT_WAREHOUSE: 'Қоймада',
+  IN_TRANSIT: 'Жолда',
+  CUSTOMS: 'Кеденде',
+  AT_DESTINATION: 'Межелі жерге жетті',
+  READY_FOR_PICKUP: 'Алып кетуге дайын',
+  DELIVERED: 'Тапсырылды',
+  CANCELLED: 'Күші жойылды',
+};
+const deliverySteps = ['REGISTERED', 'AT_WAREHOUSE', 'IN_TRANSIT', 'AT_DESTINATION', 'READY_FOR_PICKUP', 'DELIVERED'];
+const trackingDate = new Intl.DateTimeFormat('kk-KZ', { dateStyle: 'medium', timeStyle: 'short' });
 
 function note(id, message) {
   const element = $(id);
@@ -15,6 +24,8 @@ function note(id, message) {
 export function setupParcelWorkspace(api) {
   const registration = $('parcelRegister');
   const editor = $('parcelEdit');
+  const transition = $('parcelTransition');
+  const transitionButton = transition.querySelector('button');
   const facilityForm = $('facilityForm');
   let role;
   let session;
@@ -22,6 +33,9 @@ export function setupParcelWorkspace(api) {
   let editingFacility;
   let availableFacilities = [];
   let listRevision = 0;
+  let detailRevision = 0;
+  let selectedParcel;
+  let pendingTransition;
 
   async function request(url, options = {}, feedback = 'parcelFeedback') {
     const current = session;
@@ -30,7 +44,9 @@ export function setupParcelWorkspace(api) {
       const { response, body } = await api(url, { ...options, signal: current.signal });
       if (current.signal.aborted) return null;
       if (!response.ok) {
-        note(feedback, body?.message ?? `Request failed (${response.status}).`);
+        note(feedback, feedback === 'transitionFeedback'
+          ? [`HTTP ${response.status}`, body?.message, body?.correlationId].filter(Boolean).join(' · ')
+          : body?.message ?? `Request failed (${response.status}).`);
         return null;
       }
       return body;
@@ -73,9 +89,12 @@ export function setupParcelWorkspace(api) {
       button.className = 'parcel-item secondary';
       button.textContent = parcel.productName || parcel.externalTrackingNumber;
       button.setAttribute('aria-label', `View parcel ${parcel.externalTrackingNumber}`);
-      status.textContent = displayStatus(parcel.status);
+      status.textContent = statusLabels[parcel.status];
       button.append(status);
-      button.addEventListener('click', () => loadDetail(parcel.id));
+      button.addEventListener('click', () => {
+        note('transitionFeedback', '');
+        void loadDetail(parcel.id);
+      });
       item.append(button);
       return item;
     }));
@@ -100,21 +119,75 @@ export function setupParcelWorkspace(api) {
     select.value = selected ?? '';
   }
 
-  async function loadDetail(id) {
-    detailId = id;
-    const parcel = await request(`${parcelsPath}/${id}`);
-    if (!parcel || detailId !== id) return;
-    if (role === 'ROLE_OPERATOR') {
-      const facilities = await request(facilitiesPath);
-      if (detailId !== id) return;
-      if (facilities) availableFacilities = facilities;
+  function renderTracking(parcel, history) {
+    $('trackingSummary').textContent = statusLabels[parcel.status];
+    const current = parcel.status === 'CUSTOMS' ? 'IN_TRANSIT' : parcel.status;
+    const visited = new Set(history?.map(event => event.toStatus));
+    if (visited.has('CUSTOMS')) visited.add('IN_TRANSIT');
+    $('trackingProgress').replaceChildren(...deliverySteps.map(step => {
+      const item = document.createElement('li');
+      item.textContent = statusLabels[step];
+      if (visited.has(step)) item.classList.add('visited');
+      if (step === current) item.setAttribute('aria-current', 'step');
+      return item;
+    }));
+    note('trackingEmpty', history ? (history.length ? '' : 'Тарих әлі жоқ.') : 'Тарихты жүктеу мүмкін болмады.');
+    $('trackingHistory').replaceChildren(...(history ?? []).map(event => {
+      const item = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = statusLabels[event.toStatus];
+      const time = document.createElement('time');
+      time.dateTime = event.occurredAt;
+      time.textContent = trackingDate.format(new Date(event.occurredAt));
+      const location = document.createElement('span');
+      location.textContent = event.facilityLocation ?? 'Нысан көрсетілмеген';
+      item.append(title, time, location);
+      return item;
+    }));
+  }
+
+  function transitionFacilities() {
+    const { status, facilityId } = transition.elements;
+    const warehouse = status.value === 'AT_WAREHOUSE';
+    const arrival = status.value === 'AT_DESTINATION';
+    $('transitionFacilityLabel').hidden = !warehouse && !arrival;
+    facilityId.disabled = !warehouse && !arrival;
+    const active = availableFacilities.filter(facility => facility.active);
+    const currentWarehouse = active.find(facility =>
+      facility.id === selectedParcel?.currentFacilityId && facility.type === 'WAREHOUSE');
+    facilityId.required = arrival || (warehouse && !currentWarehouse);
+    facilityId.replaceChildren(new Option('Choose facility', ''));
+    for (const facility of active) {
+      if (facility.type === 'WAREHOUSE' || (arrival && facility.id === selectedParcel.destinationPickupPointId)) {
+        facilityId.add(new Option(`${facility.code} · ${facility.name}`, facility.id));
+      }
     }
+    facilityId.value = warehouse ? currentWarehouse?.id ?? '' : '';
+  }
+
+  async function loadDetail(id) {
+    const revision = ++detailRevision;
+    if (detailId !== id) {
+      pendingTransition = undefined;
+      $('parcelDetail').hidden = true;
+    }
+    detailId = id;
+    const path = `${parcelsPath}/${id}`;
+    const operator = role === 'ROLE_OPERATOR';
+    const [parcel, history, facilities, choices] = await Promise.all([
+      request(path), request(`${path}/history`),
+      operator ? request(facilitiesPath) : null,
+      operator ? request(`${path}/transitions`, {}, 'transitionFeedback') : null,
+    ]);
+    if (!parcel || revision !== detailRevision) return;
+    selectedParcel = parcel;
+    if (facilities) availableFacilities = facilities;
     const fields = [
       ['PostTrack number', parcel.trackingNumber],
       ['Marketplace number', parcel.externalTrackingNumber],
       ['Marketplace', parcel.marketplace],
       ['Product', parcel.productName],
-      ['Status', displayStatus(parcel.status)],
+      ['Status', statusLabels[parcel.status]],
       ['Measured weight', parcel.weightKg == null ? 'Awaiting measurement' : `${parcel.weightKg} kg`],
       ['Origin', parcel.origin],
       ['Destination', parcel.destination],
@@ -135,13 +208,19 @@ export function setupParcelWorkspace(api) {
       return [term, description];
     }));
     $('parcelDetail').hidden = false;
-    editor.hidden = role !== 'ROLE_OPERATOR';
+    renderTracking(parcel, history);
+    editor.hidden = transition.hidden = !operator;
     if (!editor.hidden) {
       for (const name of ['productName', 'weightKg', 'origin', 'destination']) {
         editor.elements.namedItem(name).value = parcel[name] ?? '';
       }
       facilityOptions(editor.elements.currentFacilityId, parcel.currentFacilityId);
       facilityOptions(editor.elements.destinationPickupPointId, parcel.destinationPickupPointId, 'PICKUP_POINT');
+      $('transitionControls').hidden = !choices?.length;
+      $('transitionEmpty').hidden = !choices || choices.length > 0;
+      transition.elements.status.replaceChildren(new Option('Choose next status', ''),
+        ...(choices ?? []).map(status => new Option(statusLabels[status], status)));
+      transitionFacilities();
     }
   }
 
@@ -171,7 +250,7 @@ export function setupParcelWorkspace(api) {
       button.className = 'secondary parcel-item';
       button.textContent = `${facility.code} · ${facility.name}`;
       const label = document.createElement('span');
-      label.textContent = `${displayStatus(facility.type)} · ${facility.active ? 'Active' : 'Inactive'}`;
+      label.textContent = `${facility.type === 'WAREHOUSE' ? 'Warehouse' : 'Pickup point'} · ${facility.active ? 'Active' : 'Inactive'}`;
       button.append(label);
       button.addEventListener('click', () => editFacility(facility));
       row.append(button);
@@ -190,6 +269,7 @@ export function setupParcelWorkspace(api) {
     $('clearParcelSearch').hidden = !tracking;
     $('parcelDetail').hidden = true;
     detailId = undefined;
+    ++detailRevision;
     note('parcelFeedback', '');
     void loadParcels(tracking);
   });
@@ -229,6 +309,30 @@ export function setupParcelWorkspace(api) {
     await loadDetail(id);
   });
 
+  transition.elements.status.addEventListener('change', transitionFacilities);
+  transition.addEventListener('submit', async event => {
+    event.preventDefault();
+    const id = detailId;
+    const currentSession = session;
+    const { status, facilityId } = transition.elements;
+    const options = payload('PUT', { status: status.value, facilityId: facilityId.value || null });
+    if (pendingTransition?.body !== options.body || pendingTransition.id !== id) {
+      pendingTransition = { id, body: options.body, key: crypto.randomUUID() };
+    }
+    options.headers['Idempotency-Key'] = pendingTransition.key;
+    transitionButton.disabled = true;
+    note('transitionFeedback', '');
+    try {
+      const updated = await request(`${parcelsPath}/${id}/status`, options, 'transitionFeedback');
+      if (!updated || currentSession !== session || detailId !== id) return;
+      pendingTransition = undefined;
+      note('transitionFeedback', 'Status updated.');
+      await Promise.all([loadParcels($('parcelSearch').elements.tracking.value.trim()), loadDetail(id)]);
+    } finally {
+      if (currentSession === session) transitionButton.disabled = false;
+    }
+  });
+
   facilityForm.addEventListener('submit', async event => {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(facilityForm));
@@ -248,15 +352,22 @@ export function setupParcelWorkspace(api) {
     session = undefined;
     role = undefined;
     detailId = undefined;
+    ++detailRevision;
+    selectedParcel = pendingTransition = undefined;
     availableFacilities = [];
     $('parcelDetail').hidden = true;
     $('clearParcelSearch').hidden = true;
     $('parcelSearch').reset();
     registration.reset();
     editor.reset();
+    transition.reset();
+    transitionButton.disabled = false;
     editFacility();
     $('parcelList').replaceChildren();
     $('parcelFields').replaceChildren();
+    $('trackingProgress').replaceChildren();
+    $('trackingHistory').replaceChildren();
+    note('transitionFeedback', '');
     $('facilityList').replaceChildren();
     note('parcelFeedback', '');
     note('parcelEmpty', '');

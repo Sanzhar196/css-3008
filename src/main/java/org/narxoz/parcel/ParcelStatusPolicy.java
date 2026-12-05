@@ -2,6 +2,8 @@ package org.narxoz.parcel;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.narxoz.parcel.ParcelStatus.*;
 
@@ -24,5 +26,9 @@ public final class ParcelStatusPolicy {
 
     public static boolean allows(ParcelStatus from, ParcelStatus to) {
         return TRANSITIONS.get(from).contains(to);
+    }
+
+    static List<ParcelStatus> allowedAfter(ParcelStatus from) {
+        return Arrays.stream(ParcelStatus.values()).filter(to -> allows(from, to)).toList();
     }
 }
