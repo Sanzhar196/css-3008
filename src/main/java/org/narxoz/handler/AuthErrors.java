@@ -2,6 +2,7 @@ package org.narxoz.handler;
 
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -16,7 +17,14 @@ public class AuthErrors {
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<ApiError> badLogin() {
         return ResponseEntity.status(401)
-                .body(new ApiError("UNAUTHENTICATED", "bad username or password", Correlation.current()));
+                .body(new ApiError("UNAUTHENTICATED", "invalid credentials", Correlation.current()));
+    }
+
+    @ExceptionHandler(LoginRateLimiter.Limited.class)
+    ResponseEntity<ApiError> limited(LoginRateLimiter.Limited failure) {
+        return ResponseEntity.status(429)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(failure.retryAfter()))
+                .body(new ApiError("RATE_LIMITED", "too many login attempts", Correlation.current()));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

@@ -205,3 +205,17 @@ dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   #headerUsername { display: none; }
 }
+
+.auth-registration .auth-form { width: min(100%, 460px); }
+.auth-registration .auth-content { gap: 2rem; padding-block: clamp(1.4rem, 3vw, 3rem); }
+.password-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; }
+.password-field button { align-self: stretch; font-size: .8rem; padding-inline: .65rem; }
+.password-guide { display: grid; gap: .45rem; border: 1px solid var(--line); border-radius: .65rem; padding: .75rem; background: var(--background); }
+.strength-row { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
+.strength-row strong { font-size: .8rem; color: var(--green); }
+.password-guide meter { width: 100%; height: .65rem; accent-color: var(--green); }
+.password-checks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2rem .65rem; }
+.password-checks li { color: var(--muted); font-size: .79rem; }
+.password-checks [data-met="true"] { color: var(--green); font-weight: 650; }
+.confirmation-hint { color: #8a221b; }
+.confirmation-hint:empty { display: none; }

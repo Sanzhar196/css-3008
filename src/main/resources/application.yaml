@@ -45,6 +45,9 @@ info:
     name: PostTrack
 
 app:
+  login:
+    max-failures: ${POSTTRACK_LOGIN_MAX_FAILURES:10}
+    window: ${POSTTRACK_LOGIN_WINDOW:PT5M}
   jwt:
     issuer: posttrack
     secret: ${POSTTRACK_JWT_SECRET}

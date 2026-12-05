@@ -1,5 +1,20 @@
 # Changelog
 
+## PostTrack Phase 8 — Unreleased
+
+- Email sign-in and account registration with names, Kazakhstan phone numbers and server-assigned roles.
+- Strong password and confirmation rules, a live checklist, and configurable failed-login throttling.
+- V7 preserves existing account identifiers, roles, hashes and parcel ownership. Existing accounts can be enrolled with a trusted email.
+
+## PostTrack MVP 1.0 — Release candidate
+
+- Kazakh client, operator and administrator dashboards with PostgreSQL-backed accounts and JWT access controls.
+- Parcel registration, owner-scoped search and tracking, operational status changes, and warehouse and pickup point management.
+- Atomic parcel status and tracking events, idempotent updates, and correlation IDs on API responses.
+- PostTrack Docker Compose stack with Java 21, non-root execution, and a persistent PostgreSQL 16 database.
+- GitHub Actions verification with isolated PostgreSQL and job-specific test credentials.
+- Retired the Purchase Requests API and budget integration while preserving Flyway history and the original data.
+
 ## Rating 2
 
 - REST: create and read purchase requests with 201, 400, 404, and 409 responses

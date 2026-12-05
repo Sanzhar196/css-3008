@@ -14,12 +14,16 @@
         <form id="login" class="auth-form" method="post">
           <h1>Жеке кабинетке кіру</h1>
           <p class="muted">Жөнелтілімдеріңізді басқару үшін аккаунтыңызға кіріңіз.</p>
-          <label>Пайдаланушы аты
-            <input id="username" required autocomplete="username" autocapitalize="none">
+          <label>Электрондық пошта
+            <input id="email" type="email" maxlength="254" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="name@example.kz">
           </label>
-          <label>Құпиясөз
-            <input id="password" type="password" required autocomplete="current-password">
-          </label>
+          <div class="field-group">
+            <label for="password">Құпиясөз</label>
+            <div class="password-field">
+              <input id="password" type="password" required autocomplete="current-password">
+              <button type="button" class="secondary password-toggle" data-password-toggle="Құпиясөзді" aria-controls="password" aria-pressed="false">Көрсету</button>
+            </div>
+          </div>
           <p id="loginFeedback" class="notice" role="status" hidden></p>
           <button type="submit">Кіру</button>
           <p class="switch">Аккаунтыңыз жоқ па? <a href="/register.html">Тіркелу</a></p>
@@ -97,8 +101,8 @@
               </div>
               <form id="parcelRegister" class="card" hidden>
                 <h3 id="parcelRegisterHeading">Трек-нөмір қосу</h3>
-                <label id="parcelClientLabel" hidden>Клиенттің пайдаланушы аты
-                  <input name="clientUsername" maxlength="32" autocomplete="off">
+                <label id="parcelClientLabel" hidden>Клиенттің электрондық поштасы
+                  <input name="clientEmail" type="email" maxlength="254" autocomplete="off">
                 </label>
                 <label>Маркетплейс
                   <input name="marketplace" maxlength="64" required placeholder="Мысалы, AliExpress">
@@ -177,8 +181,28 @@
             <ul id="operatorList" class="plain-list"></ul>
             <button type="button" id="loadOperators" class="secondary">Тізімді жаңарту</button></div>
             <form id="createOperator" class="card"><h2>Оператор қосу</h2>
-              <label>Пайдаланушы аты <input id="operatorUsername" autocomplete="off" required minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,31}"></label>
-              <label>Құпиясөз <input id="operatorPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="72"></label>
+              <div class="form-grid">
+            <label>Аты<input id="operatorFirstName" data-account-field="firstName" maxlength="80" required autocomplete="given-name"></label>
+            <label>Тегі<input id="operatorLastName" data-account-field="lastName" maxlength="80" required autocomplete="family-name"></label>
+          </div>
+          <label>Электрондық пошта<input id="operatorEmail" data-account-field="email" type="email" maxlength="254" required autocomplete="email" autocapitalize="none" spellcheck="false"></label>
+          <label>Телефон нөмірі<input id="operatorPhone" data-account-field="phone" type="tel" maxlength="32" required autocomplete="tel" placeholder="+7 (7XX) XXX-XX-XX"></label>
+          <div class="field-group">
+            <label for="operatorPassword">Құпиясөз</label>
+            <div class="password-field">
+              <input id="operatorPassword" data-account-field="password" type="password" required autocomplete="new-password">
+              <button type="button" class="secondary password-toggle" data-password-toggle="Құпиясөзді" aria-controls="operatorPassword" aria-pressed="false">Көрсету</button>
+            </div>
+          </div>
+          <small>Кемінде 12 таңба: бас әріп, кіші әріп, сан және арнайы таңба. Ең көбі 72 байт.</small>
+          <div class="field-group">
+            <label for="operatorConfirm">Құпиясөзді қайталау</label>
+            <div class="password-field">
+              <input id="operatorConfirm" data-account-field="confirmPassword" type="password" required autocomplete="new-password">
+              <button type="button" class="secondary password-toggle" data-password-toggle="Қайталанған құпиясөзді" aria-controls="operatorConfirm" aria-pressed="false">Көрсету</button>
+            </div>
+            <small data-confirmation class="confirmation-hint"></small>
+          </div>
               <button type="submit">Операторды қосу</button>
             </form>
             </div>
@@ -186,7 +210,7 @@
 
           <section id="profile" class="view" data-view tabindex="-1" hidden>
             <h1>Аккаунт профилі</h1>
-            <div class="card profile-card"><dl><dt>Пайдаланушы аты</dt><dd id="identity"></dd><dt>Рөл</dt><dd id="identityRole"></dd></dl></div>
+            <div class="card profile-card"><dl><dt>Аты-жөні</dt><dd id="identity"></dd><dt>Электрондық пошта</dt><dd id="identityEmail"></dd><dt>Телефон</dt><dd id="identityPhone"></dd><dt>Рөл</dt><dd id="identityRole"></dd></dl></div>
           </section>
         </main>
       </div>

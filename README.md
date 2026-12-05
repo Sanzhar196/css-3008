@@ -21,54 +21,127 @@ PostTrack databases. The university branch and database remain frozen.
 
 ## Run and test
 
-Use the isolated database and startup commands in [TASKS.md](TASKS.md). Start
-the application with the default `dev` profile. The sign-in page is at
-[localhost:8082](http://localhost:8082/), and public client signup is at
-[localhost:8082/register.html](http://localhost:8082/register.html).
+For a first setup, copy `.env.posttrack.example` to `.env.posttrack`, keep
+the file private (`chmod 600 .env.posttrack`), and fill in separate database
+passwords and JWT keys. Generate each key independently with `openssl rand -hex 32`.
+When reusing existing PostgreSQL volumes, keep their database passwords.
 
-Set a locally generated `POSTTRACK_JWT_SECRET` of at least 32 characters
-before starting the app. Maven tests use `POSTTRACK_TEST_JWT_SECRET` and
-the separate `posttrack_test` database. The token issuer is `posttrack`.
-The browser keeps access tokens in memory.
+### Run with Docker Compose
+
+```sh
+docker compose --env-file .env.posttrack -f compose.posttrack.yaml build app
+docker compose --env-file .env.posttrack -f compose.posttrack.yaml up -d --wait app
+curl -fsS http://localhost:8082/actuator/health
+```
+
+The `app` service uses the `prod` profile and connects to
+`jdbc:postgresql://db:5432/posttrack` on the Compose network. It uses
+`posttrack:local`, a Java 21 JRE image running as UID and GID 10001.
+The database uses the existing `posttrack-lab1_dev_data` volume. Compose binds
+the UI and API to `127.0.0.1:8082`. Stop a native Spring Boot process listening
+on the same port before starting the app container.
+
+Passwords, JWT keys and optional initial ADMIN credentials enter the container
+at runtime. Once the initial ADMIN can sign in, omit the bootstrap credentials
+and run `up -d --wait app` again to apply the environment change.
+To stop only the app, use `docker compose --env-file .env.posttrack -f compose.posttrack.yaml stop app`.
+
+### Run with Maven
+
+```sh
+docker compose --env-file .env.posttrack -f compose.posttrack.yaml up -d --wait db test-db
+set -a
+. ./.env.posttrack
+set +a
+mvn -q verify
+mvn spring-boot:run
+```
+
+Maven development uses the `dev` profile and PostgreSQL on port `5434`.
+Surefire uses `posttrack_test` on port `5435` and its own signing key.
+GitHub Actions provisions PostgreSQL 16 on that same test port, generates
+job-specific test credentials and runs `mvn -B -ntp verify` with Java 21.
+
+Open [sign-in](http://localhost:8082/) or [client registration](http://localhost:8082/register.html).
+The token issuer is `posttrack`. The browser keeps access tokens in memory.
 
 ## Accounts and access
 
 | Route | Permission |
 | --- | --- |
 | `POST /api/v1/auth/register` | Public. Creates a CLIENT regardless of any role sent in the JSON. |
-| `POST /api/v1/auth/login` | Public. Returns a 15-minute HS256 bearer token for an active account. |
+| `POST /api/v1/auth/login` | Public. Takes email and password. Returns a 15-minute HS256 bearer token for an active account. |
 | `GET /api/me` | CLIENT, OPERATOR or ADMIN |
 | `GET /api/v1/admin/operators` | ADMIN lists operator accounts. |
-| `POST /api/v1/admin/operators` | ADMIN creates an OPERATOR using username and password. |
+| `POST /api/v1/admin/operators` | ADMIN creates an OPERATOR using the same fields as client registration. |
 | `PATCH /api/v1/admin/operators/{username}` | ADMIN enables or disables an OPERATOR using `{"active": false}` or `{"active": true}`. |
 | Health, sign-in, registration and springdoc | Public |
 
-Register with a unique username of 3–32 ASCII letters, digits, dots,
-underscores or hyphens, starting with a letter or digit. Usernames are
-case-insensitive. A password needs at least eight characters and at most
-72 UTF-8 bytes. PostgreSQL stores a BCrypt hash. Duplicates return 409 and
-invalid input returns 400. Protected routes return 401 for invalid or missing
-credentials and 403 for authenticated accounts without access.
+Registration requires `firstName`, `lastName`, `email`, `phone`, `password`
+and `confirmPassword`. Email is trimmed and stored in lowercase. PostgreSQL
+enforces case-insensitive uniqueness. The app stores Kazakhstan contact
+numbers in `+76…` or `+77…` format and accepts standard domestic or formatted entry.
+Password creation requires at least 12 Unicode characters, including uppercase,
+lowercase, a digit and a punctuation or symbol character. The confirmation must
+match. BCrypt receives at most 72 UTF-8 bytes. Existing passwords keep working
+after email enrollment if they fit BCrypt's input limit.
 
-For the first ADMIN, supply both `POSTTRACK_ADMIN_USERNAME` and
-`POSTTRACK_ADMIN_PASSWORD` before starting the app. The password needs at
-least 16 characters and at most 72 UTF-8 bytes. Bootstrap is local configuration
-only. It creates one ADMIN if the database has none and never updates an
-existing account. If the chosen username belongs to a client, use an unused
-username. Once the administrator can sign in, remove both bootstrap variables
-from the local environment. Existing credentials remain in PostgreSQL.
+Login returns the same `401` response for unknown emails, wrong passwords and
+disabled accounts. Each instance limits failed login attempts by source IP.
+Configure `POSTTRACK_LOGIN_MAX_FAILURES` (default `10`) and
+`POSTTRACK_LOGIN_WINDOW` (default `PT5M`). The limit returns `429` with
+`Retry-After`. Successful logins do not consume the failure allowance.
+The limiter uses the connection's source address and state resets on app restart.
+Deployments with a reverse proxy should account for shared source addresses.
 
-Flyway `V2__create_posttrack_account.sql` adds `posttrack_account` and copies
-any existing legacy registration accounts as CLIENT, retaining their BCrypt
-hashes. Account changes stay in the new table. Disabling an operator invalidates
-outstanding tokens. Re-enabling the operator requires signing in again.
+### Existing accounts and initial ADMIN
+
+V7 adds nullable contact fields to existing rows. The `username` column remains
+the stable account ID used in JWT subjects, parcel ownership and event history.
+The migration leaves existing IDs, roles, hashes, account status and ownership
+intact. Accounts without email remain in the database and cannot sign in until
+an authorized database operator links an address verified through a trusted
+channel. Complete privileged enrollments before opening registration to others.
+A registration claiming an address never grants staff privileges. There is no
+automatic verification or password reset.
+
+For an existing ADMIN or OPERATOR, connect to the PostTrack database and
+bind the verified address to the original account ID. Confirm the role and
+identity before running the update. An occupied address fails the unique
+constraint and requires separate identity review. Keep passwords and hashes
+out of the enrollment process.
+
+```sql
+BEGIN;
+\prompt 'Existing account ID: ' account_id
+\prompt 'Expected existing role: ' account_role
+\prompt 'Verified email address: ' account_email
+UPDATE posttrack_account
+SET email = lower(btrim(:'account_email') COLLATE "C")
+WHERE username = :'account_id' AND role = :'account_role' AND email IS NULL
+RETURNING username, role;
+```
+
+Run `COMMIT;` after checking that the expected single row was returned.
+Use `ROLLBACK;` if the result differs or a constraint fails.
+
+On a database without an ADMIN, set `POSTTRACK_ADMIN_EMAIL` and
+`POSTTRACK_ADMIN_PASSWORD` before startup. The password uses the same
+strength requirements. Bootstrap creates one ADMIN and leaves existing accounts
+in place. Once login is confirmed, remove the bootstrap variables from runtime
+configuration. Disabling an operator invalidates outstanding tokens.
+Re-enabling the operator requires signing in again.
+
+Transition note for clients imported from the original registration schema:
+V2 retained their BCrypt hashes and assigned CLIENT. V7 preserves those rows
+and they follow the same trusted enrollment process.
 
 ## Parcel Management
 
 | Method and route | Access | Purpose |
 | --- | --- | --- |
 | `POST /api/v1/parcels` | CLIENT | Submit `marketplace` and `externalTrackingNumber` for the signed-in account. |
-| `POST /api/v1/parcels/on-behalf` | OPERATOR | Register for an active client using `clientUsername`, `marketplace` and `externalTrackingNumber`. |
+| `POST /api/v1/parcels/on-behalf` | OPERATOR | Register for an active client using `clientEmail` or the existing account key `clientUsername`, plus `marketplace` and `externalTrackingNumber`. |
 | `GET /api/v1/parcels` | CLIENT, OPERATOR, ADMIN | List parcels. Optional `trackingNumber` matches the internal or marketplace number. Clients see only their own rows. |
 | `GET /api/v1/parcels/{id}` | CLIENT, OPERATOR, ADMIN | Read parcel details. A parcel outside a client's scope returns 404. |
 | `GET /api/v1/parcels/{id}/history` | CLIENT, OPERATOR, ADMIN | Read tracking events from oldest to newest. Clients can read only their own parcel history and see no actor usernames. |
@@ -131,13 +204,8 @@ Before Spring Security runs, the correlation filter accepts a valid
 MDC logs share that value. Public health is available at `/actuator/health`.
 Actuator `metrics`, `env` and `heapdump` are disabled for HTTP exposure.
 
-## Running the backend image
+## Release
 
-The existing Dockerfile builds the application. The `prod` profile reads
-`POSTTRACK_DB_URL`, `POSTTRACK_DB_USER`, `POSTTRACK_DB_PASSWORD`,
-and `POSTTRACK_JWT_SECRET` from the runtime
-environment. For the local Compose database on Docker Desktop, use
-`jdbc:postgresql://host.docker.internal:5434/posttrack` as the JDBC URL.
-Public health stays at `/actuator/health`.
+See the [MVP 1.0 release notes](RELEASE_NOTES.md) and [changelog](CHANGELOG.md).
 
 The university snapshot and its CI evidence are preserved at [5b9f001](https://github.com/Sanzhar196/css-3008/commit/5b9f001).

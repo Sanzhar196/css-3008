@@ -1,13 +1,13 @@
-import { apiMessage, localizeAuthValidation, note, setBusy, validatePassword } from './parcels.js';
+import { apiMessage, note, setBusy } from './parcels.js';
+import { accountPayload, setupAuthForm } from './auth-form.js';
 
 const form = document.getElementById('register');
-const username = document.getElementById('newUsername');
-const password = document.getElementById('newPassword');
-localizeAuthValidation(form);
+setupAuthForm(form);
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!validatePassword(password, 'registrationResult')) return;
+  const data = accountPayload(form, 'registrationResult');
+  if (!data) return;
   const done = setBusy(event.submitter, 'Тіркелуде…');
   note('registrationResult', '');
 
@@ -18,12 +18,12 @@ form.addEventListener('submit', async event => {
         'Content-Type': 'application/json',
         'X-Correlation-Id': crypto.randomUUID(),
       },
-      body: JSON.stringify({ username: username.value, password: password.value }),
+      body: JSON.stringify(data),
     });
     const body = await response.json().catch(() => null);
     if (response.ok) {
       form.reset();
-      note('registrationResult', 'Аккаунт ашылды. Жаңа пайдаланушы атыңызбен кіріңіз.');
+      note('registrationResult', 'Аккаунт ашылды. Электрондық поштаңызбен кіріңіз.');
     } else {
       note('registrationResult', apiMessage(response, body), 'error');
     }

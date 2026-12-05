@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.narxoz.config.AccountUsers;
 import org.narxoz.config.SecurityConfig;
 import org.narxoz.parcel.ParcelController;
 import org.narxoz.parcel.ParcelService;
@@ -60,6 +61,9 @@ class ApiSecurityTest {
 
     @MockitoBean
     JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    AccountUsers users;
 
     @Test
     void correlationHeaderComesBackOnA400() throws Exception {

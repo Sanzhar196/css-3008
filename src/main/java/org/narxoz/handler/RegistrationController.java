@@ -28,9 +28,9 @@ public class RegistrationController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Account created",
                     content = @Content(schema = @Schema(implementation = AccountUsers.Account.class))),
-            @ApiResponse(responseCode = "400", description = "Invalid username or password",
+            @ApiResponse(responseCode = "400", description = "Invalid account details or password",
                     content = @Content(schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "409", description = "Username unavailable",
+            @ApiResponse(responseCode = "409", description = "Email unavailable",
                     content = @Content(schema = @Schema(implementation = ApiError.class)))
     })
     public ResponseEntity<?> register(@Valid @RequestBody RegistrationRequest body) {
@@ -39,12 +39,16 @@ public class RegistrationController {
             return ResponseEntity.badRequest()
                     .body(new ApiError("VALIDATION", problem, Correlation.current()));
         }
-        return created(users.register(body.username(), body.password()));
+        return created(users.register(profile(body), body.password()));
+    }
+
+    static AccountUsers.Profile profile(RegistrationRequest body) {
+        return new AccountUsers.Profile(body.firstName(), body.lastName(), body.email(), body.phone());
     }
 
     static ResponseEntity<?> created(Optional<AccountUsers.Account> account) {
         return account.<ResponseEntity<?>>map(value -> ResponseEntity.status(HttpStatus.CREATED).body(value))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.CONFLICT)
-                        .body(new ApiError("DUPLICATE", "username is not available", Correlation.current())));
+                        .body(new ApiError("DUPLICATE", "email is not available", Correlation.current())));
     }
 }

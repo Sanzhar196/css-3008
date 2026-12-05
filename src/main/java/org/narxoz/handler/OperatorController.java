@@ -37,7 +37,7 @@ public class OperatorController {
             return ResponseEntity.badRequest()
                     .body(new ApiError("VALIDATION", problem, Correlation.current()));
         }
-        return RegistrationController.created(users.createOperator(body.username(), body.password()));
+        return RegistrationController.created(users.createOperator(RegistrationController.profile(body), body.password()));
     }
 
     @PatchMapping("/{username}")

@@ -15,7 +15,7 @@ database passwords and generate different signing keys for
 
 ```sh
 cd /Users/sanzar/Downloads/Lab1
-docker compose --env-file .env.posttrack -f compose.posttrack.yaml up -d --wait
+docker compose --env-file .env.posttrack -f compose.posttrack.yaml up -d --wait db test-db
 set -a
 . ./.env.posttrack
 set +a
@@ -61,3 +61,23 @@ Remove the Purchase Requests API and frontend, the budget check and legacy-only
 tests. Keep shared API and security coverage on active PostTrack endpoints.
 Keep Flyway history and all database records. Swagger documents the active
 PostTrack API and its Bearer authentication scheme.
+
+## Phase 7 — Docker, CI and MVP release candidate
+
+- Build `posttrack:local` and run the Compose `app` service on localhost:8082.
+  Use the existing PostTrack database volume and Docker DNS name `db`.
+- Verify health, account roles, parcel tracking, persistence after restart,
+  restricted Actuator routes and non-root execution.
+- Verify against an isolated PostgreSQL 16 database with Java 21 in CI.
+- Prepare the changelog and release notes. Publishing requires approval and
+  a successful GitHub Actions run for the release commit.
+
+## Phase 8 — Email authentication and registration
+
+- Validate and normalize contact details in public registration; assign CLIENT server-side.
+- Enforce password strength and BCrypt's UTF-8 byte limit. Authenticate with email
+  and limit repeated failed logins by source.
+- Keep JWT subjects and parcel ownership tied to immutable account IDs.
+- Apply V7 and enroll verified emails on existing accounts through trusted
+  PostTrack database administration. See the migration procedure in README.
+- Verify account roles and token invalidation, mobile forms, Maven and Compose.

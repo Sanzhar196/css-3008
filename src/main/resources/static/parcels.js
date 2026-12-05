@@ -25,7 +25,13 @@ export function note(id, message, tone = 'info') {
 }
 
 const knownErrors = {
-  'username is not available': 'Бұл пайдаланушы аты бос емес.',
+  'email is not available': 'Бұл электрондық пошта тіркелген.',
+  'invalid credentials': 'Электрондық пошта немесе құпиясөз қате.',
+  'password confirmation does not match': 'Құпиясөздер сәйкес келмейді.',
+  'password must not exceed 72 UTF-8 bytes': 'Құпиясөз UTF-8 бойынша 72 байттан аспауы керек.',
+  'password must contain at least 12 characters': 'Құпиясөз кемінде 12 таңбадан тұруы керек.',
+  'password needs uppercase, lowercase, a digit and a special character': 'Құпиясөзге бас әріп, кіші әріп, сан және арнайы таңба енгізіңіз.',
+  'phone must be a Kazakhstan number': 'Қазақстан нөмірін +7 пішімінде енгізіңіз.',
   'marketplace tracking number is already registered': 'Бұл маркетплейс трек-нөмірі бұрын тіркелген.',
   'client must exist and be active': 'Белсенді клиент табылмады.',
   'facility code is already registered': 'Бұл нысан коды бұрын тіркелген.',
@@ -35,7 +41,6 @@ const knownErrors = {
   'an assigned destination pickup point is required': 'Алдымен межелі алу пунктін белгілеңіз.',
   'arrival at a pickup point must use the assigned destination pickup point': 'Жөнелтілімге белгіленген алу пунктін таңдаңыз.',
   'the parcel must be at its assigned pickup point before delivery': 'Тапсырар алдында жөнелтілім белгіленген алу пунктіне жетуі керек.',
-  'bad username or password': 'Пайдаланушы аты немесе құпиясөз қате.',
 };
 const statusErrors = {
   400: 'Енгізілген деректерді тексеріңіз.',
@@ -43,6 +48,7 @@ const statusErrors = {
   403: 'Бұл әрекетке рұқсатыңыз жоқ.',
   404: 'Сұралған жазба табылмады.',
   409: 'Сұрау жазбаның ағымдағы күйіне сәйкес келмейді.',
+  429: 'Кіру әрекеттері тым көп. Біраз уақыттан кейін қайта көріңіз.',
   503: 'Қызмет уақытша қолжетімсіз.',
 };
 
@@ -62,24 +68,6 @@ export function setBusy(button, label) {
     button.textContent = original;
     button.disabled = false;
   };
-}
-
-export function validatePassword(input, feedback) {
-  if (new TextEncoder().encode(input.value).length <= 72) return true;
-  note(feedback, 'Құпиясөз UTF-8 бойынша 72 байттан аспауы керек.', 'error');
-  input.focus();
-  return false;
-}
-
-export function localizeAuthValidation(form) {
-  form.addEventListener('invalid', event => {
-    const field = event.target;
-    field.setCustomValidity('');
-    if (field.validity.valueMissing) field.setCustomValidity('Осы өрісті толтырыңыз.');
-    else if (field.validity.patternMismatch) field.setCustomValidity('Пайдаланушы атының пішімін тексеріңіз.');
-    else if (field.validity.tooShort) field.setCustomValidity(`Кемінде ${field.minLength} таңба енгізіңіз.`);
-  }, true);
-  form.addEventListener('input', event => event.target.setCustomValidity(''));
 }
 
 export function setupParcelWorkspace(api) {
@@ -521,8 +509,8 @@ export function setupParcelWorkspace(api) {
     registration.hidden = !client && !operator;
     $('parcelRegisterHeading').textContent = client ? 'Трек-нөмір қосу' : 'Клиентке жөнелтілім тіркеу';
     $('parcelClientLabel').hidden = !operator;
-    registration.elements.clientUsername.disabled = !operator;
-    registration.elements.clientUsername.required = operator;
+    registration.elements.clientEmail.disabled = !operator;
+    registration.elements.clientEmail.required = operator;
     $('statWarehouses').textContent = $('statPickupPoints').textContent = '—';
     note('parcelEmpty', 'Жөнелтілімдер жүктелуде…');
     void loadParcels(true);

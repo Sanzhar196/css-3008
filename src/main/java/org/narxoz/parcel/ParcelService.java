@@ -35,12 +35,10 @@ public class ParcelService {
 
     @PreAuthorize("hasRole('OPERATOR')")
     @Transactional
-    public ParcelResponse registerForClient(Authentication auth, String clientUsername, String marketplace,
+    public ParcelResponse registerForClient(Authentication auth, String clientIdentifier, String marketplace,
                                             String externalTrackingNumber) {
-        String owner = clientUsername.toLowerCase(Locale.ROOT);
-        if (!parcels.activeClientExists(owner)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "client must exist and be active");
-        }
+        String owner = parcels.activeClientId(clientIdentifier.toLowerCase(Locale.ROOT))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "client must exist and be active"));
         return insert(owner, marketplace, externalTrackingNumber, auth.getName());
     }
 

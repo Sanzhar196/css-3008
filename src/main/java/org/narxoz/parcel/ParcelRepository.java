@@ -93,11 +93,12 @@ public class ParcelRepository {
 
     record AppliedTransition(ParcelStatus status, UUID requestedFacilityId) {}
 
-    boolean activeClientExists(String username) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM posttrack_account WHERE username = ? AND role = 'CLIENT' AND active
-                )
-                """, Boolean.class, username));
+    Optional<String> activeClientId(String identifier) {
+        return jdbc.query("""
+                SELECT username FROM posttrack_account
+                WHERE role = 'CLIENT' AND active AND
+                    (username = ? OR (email IS NOT NULL AND lower(email COLLATE "C") = ?))
+                """, rows -> rows.next() ? Optional.of(rows.getString("username")) : Optional.empty(),
+                identifier, identifier);
     }
 }

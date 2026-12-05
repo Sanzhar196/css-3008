@@ -3,6 +3,7 @@ package org.narxoz.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -22,6 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,18 +43,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {
-        "POSTTRACK_ADMIN_USERNAME=phase2-test-admin",
-        "POSTTRACK_ADMIN_PASSWORD=Integration-test-admin-only"
-})
+@SpringBootTest(properties = "app.login.max-failures=5")
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 class RegistrationTest {
     private static final String REGISTER = "/api/v1/auth/register";
     private static final String OPERATORS = "/api/v1/admin/operators";
-    private static final String PASSWORD = "RegistrationTest-123";
-    private static final String ADMIN = "phase2-test-admin";
-    private static final String ADMIN_PASSWORD = "Integration-test-admin-only";
+    private static final String PASSWORD = "RegistrationTest-123!";
+    private static final String ADMIN_ID = "p8-test-admin";
+    private static final String ADMIN = "phase8-test-admin@example.test";
+    private static final String ADMIN_PASSWORD = "Integration-test-admin-123!";
     private static final String CORRELATION = "posttrack-auth-test";
 
     @Autowired MockMvc mvc;
@@ -63,52 +63,78 @@ class RegistrationTest {
     @Autowired Environment environment;
     @Autowired @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping handlers;
-    private final List<String> testUsernames = new ArrayList<>();
+    private final List<String> testEmails = new ArrayList<>();
+    private final List<String> legacyIds = new ArrayList<>();
+
+    @BeforeEach
+    void adminFixture() {
+        jdbc.update("""
+                INSERT INTO posttrack_account (username, email, password_hash, role)
+                VALUES (?, ?, ?, 'ADMIN')
+                """, ADMIN_ID, ADMIN, encoder.encode(ADMIN_PASSWORD));
+        legacyIds.add(ADMIN_ID);
+    }
 
     @AfterEach
     void removeOnlyTestAccounts() {
-        for (String username : testUsernames) {
-            jdbc.update("DELETE FROM posttrack_account WHERE username = ?", username);
+        for (String email : testEmails) {
+            jdbc.update("DELETE FROM posttrack_account WHERE email = ?", email);
+        }
+        for (String id : legacyIds) {
+            jdbc.update("DELETE FROM posttrack_account WHERE username = ?", id);
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"ADMIN", "OPERATOR"})
-    void registrationIgnoresRequestedStaffRoleAndPersistsClient(String requestedRole) throws Exception {
+    void registrationNormalizesContactDetailsAndIgnoresPrivilegedRoles(String requestedRole) throws Exception {
         assertFalse(environment.matchesProfiles("registration"));
         String username = username();
         accountRequest(REGISTER, username.toUpperCase(Locale.ROOT), PASSWORD, requestedRole)
                 .andExpect(status().isCreated())
                 .andExpect(header().string("X-Correlation-Id", CORRELATION))
-                .andExpect(jsonPath("$.username").value(username))
+                .andExpect(jsonPath("$.email").value(username))
                 .andExpect(jsonPath("$.role").value("CLIENT"))
                 .andExpect(jsonPath("$.password").doesNotExist());
 
         var stored = jdbc.queryForMap(
-                "SELECT role, password_hash FROM posttrack_account WHERE username = ?", username);
+                "SELECT role, password_hash, first_name, last_name, phone FROM posttrack_account WHERE email = ?", username);
         assertEquals("CLIENT", stored.get("role"));
+        assertEquals("Аружан", stored.get("first_name"));
+        assertEquals("Тестова", stored.get("last_name"));
+        assertEquals("+77015550123", stored.get("phone"));
         String hash = (String) stored.get("password_hash");
         assertTrue(hash.startsWith("{bcrypt}") && encoder.matches(PASSWORD, hash));
         me(login(username.toUpperCase(Locale.ROOT), PASSWORD))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value(username))
+                .andExpect(jsonPath("$.profile.email").value(username))
                 .andExpect(jsonPath("$.authorities[0]").value("ROLE_CLIENT"));
     }
 
-    @Test
-    void loginReadsAnAccountAlreadyStoredInPostgres() throws Exception {
-        String username = username();
-        jdbc.update("INSERT INTO posttrack_account (username, password_hash, role) VALUES (?, ?, 'CLIENT')",
-                username, encoder.encode(PASSWORD));
-        me(login(username, PASSWORD)).andExpect(status().isOk());
+    @ParameterizedTest
+    @ValueSource(strings = {"CLIENT", "OPERATOR", "ADMIN"})
+    void existingAccountKeepsItsIdentityRoleAndBcryptHashWhenEmailIsEnrolled(String role) throws Exception {
+        String email = username();
+        String originalId = "p8-legacy-" + UUID.randomUUID().toString().substring(0, 12);
+        legacyIds.add(originalId);
+        String originalPassword = "legacy-test";
+        String hash = encoder.encode(originalPassword);
+        jdbc.update("INSERT INTO posttrack_account (username, password_hash, role) VALUES (?, ?, ?)", originalId, hash, role);
+        loginRequest(originalId, originalPassword).andExpect(status().isUnauthorized());
+        jdbc.update("UPDATE posttrack_account SET email = ? WHERE username = ? AND email IS NULL", email, originalId);
+        me(login(email, originalPassword)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value(originalId))
+                .andExpect(jsonPath("$.authorities[0]").value("ROLE_" + role));
+        assertEquals(hash, jdbc.queryForObject("SELECT password_hash FROM posttrack_account WHERE username = ?",
+                String.class, originalId));
     }
 
     @Test
-    void duplicateUsernameCannotOverwriteExistingCredentialsOrRole() throws Exception {
+    void duplicateEmailCannotOverwriteExistingCredentialsOrRole() throws Exception {
         String username = username();
         accountRequest(REGISTER, username, PASSWORD, null).andExpect(status().isCreated());
         for (String taken : List.of(username.toUpperCase(Locale.ROOT), ADMIN)) {
-            accountRequest(REGISTER, taken, "different-password", "ADMIN")
+            accountRequest(REGISTER, taken, "Different-password-456!", "ADMIN")
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("DUPLICATE"))
                     .andExpect(jsonPath("$.correlationId").value(CORRELATION));
@@ -128,7 +154,7 @@ class RegistrationTest {
                     Stream.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)).sorted().toList());
         }
         assertEquals(1, jdbc.queryForObject(
-                "SELECT count(*) FROM posttrack_account WHERE username = ?", Integer.class, username));
+                "SELECT count(*) FROM posttrack_account WHERE email = ?", Integer.class, username));
     }
 
     @ParameterizedTest
@@ -141,13 +167,14 @@ class RegistrationTest {
     }
 
     static Stream<String> invalidPasswords() {
-        return Stream.of("", "short", "😀".repeat(4), "я".repeat(37));
+        return Stream.of("", "Aa1!short", "no-uppercase123!", "NO-LOWERCASE123!", "MissingDigits!!!",
+                "MissingSpecial123", "A1!" + "я".repeat(35));
     }
 
     @Test
     void passwordAtBcryptByteLimitCanSignIn() throws Exception {
         String username = username();
-        String password = "я".repeat(36);
+        String password = "Aa1!" + "я".repeat(34);
         accountRequest(REGISTER, username, password, null).andExpect(status().isCreated());
         login(username, password);
     }
@@ -197,33 +224,35 @@ class RegistrationTest {
         String adminToken = login(ADMIN, ADMIN_PASSWORD);
         me(adminToken).andExpect(jsonPath("$.authorities[0]").value("ROLE_ADMIN"));
         String operator = username();
-        mvc.perform(withToken(post(OPERATORS), adminToken).contentType(MediaType.APPLICATION_JSON)
+        var created = mvc.perform(withToken(post(OPERATORS), adminToken).contentType(MediaType.APPLICATION_JSON)
                         .content(credentials(operator, PASSWORD, "ADMIN")))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("OPERATOR"));
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("OPERATOR"))
+                .andReturn().getResponse();
+        String operatorId = JsonPath.read(created.getContentAsString(), "$.username");
         byte[] result = mvc.perform(withToken(get(OPERATORS), adminToken)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
         assertTrue(List.of(json.readValue(result, AccountUsers.Account[].class))
-                .contains(new AccountUsers.Account(operator, "OPERATOR", true)));
+                .contains(new AccountUsers.Account(operatorId, operator, "OPERATOR", true)));
         String operatorToken = login(operator, PASSWORD);
         me(operatorToken).andExpect(jsonPath("$.authorities[0]").value("ROLE_OPERATOR"));
         mvc.perform(withToken(get(OPERATORS), operatorToken)).andExpect(status().isForbidden());
-        mvc.perform(withToken(patch(OPERATORS + "/" + ADMIN), adminToken)
+        mvc.perform(withToken(patch(OPERATORS + "/" + ADMIN_ID), adminToken)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
                 .andExpect(status().isNotFound());
 
-        setOperatorActive(adminToken, operator, false);
+        setOperatorActive(adminToken, operatorId, false);
         me(operatorToken).andExpect(status().isUnauthorized());
         loginRequest(operator, PASSWORD).andExpect(status().isUnauthorized());
-        setOperatorActive(adminToken, operator, true);
+        setOperatorActive(adminToken, operatorId, true);
         me(operatorToken).andExpect(status().isUnauthorized());
         me(login(operator, PASSWORD)).andExpect(status().isOk());
     }
 
     @Test
     void bootstrapDoesNotReplaceAnExistingAdministrator() throws Exception {
-        users.bootstrapAdmin(ADMIN, "another-test-bootstrap-password");
+        users.bootstrapAdmin(ADMIN, "Another-bootstrap-secret-88!");
         login(ADMIN, ADMIN_PASSWORD);
-        loginRequest(ADMIN, "another-test-bootstrap-password").andExpect(status().isUnauthorized());
+        loginRequest(ADMIN, "Another-bootstrap-secret-88!").andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -233,8 +262,8 @@ class RegistrationTest {
     }
 
     @Test
-    void invalidUsernameIsRejected() throws Exception {
-        accountRequest(REGISTER, "not a username", PASSWORD, null)
+    void invalidEmailIsRejected() throws Exception {
+        accountRequest(REGISTER, "not-an-email", PASSWORD, null)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION"));
     }
@@ -250,10 +279,49 @@ class RegistrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(credentials(username, password, role)));
     }
 
-    private String credentials(String username, String password, String role) throws Exception {
-        return json.writeValueAsString(role == null
-                ? Map.of("username", username, "password", password)
-                : Map.of("username", username, "password", password, "role", role));
+    private String credentials(String email, String password, String role) throws Exception {
+        var data = new HashMap<>(Map.of("firstName", " Аружан ", "lastName", "Тестова",
+                "email", email, "phone", "8 (701) 555-01-23", "password", password, "confirmPassword", password));
+        if (role != null) data.put("role", role);
+        return json.writeValueAsString(data);
+    }
+
+    @Test
+    void rejectsNonKazakhstanPhoneAndMismatchedConfirmation() throws Exception {
+        String email = username();
+        String registration = credentials(email, PASSWORD, null);
+        mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON)
+                        .content(registration.replace("8 (701) 555-01-23", "+7 901 555 01 23")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("phone must be a Kazakhstan number"));
+        var mismatch = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(registration);
+        mismatch.put("confirmPassword", "Different123!");
+        mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(mismatch)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("password confirmation does not match"));
+    }
+
+    @Test
+    void failedLoginLimitAppliesAcrossEmailsAndDoesNotTrustForwardedFor() throws Exception {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            rateLimitedLogin("missing" + attempt + "@example.test", null)
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.message").value("invalid credentials"));
+        }
+        rateLimitedLogin(ADMIN, ADMIN_PASSWORD).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"))
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(header().string("X-Correlation-Id", CORRELATION));
+        login(ADMIN, ADMIN_PASSWORD);
+    }
+
+    private ResultActions rateLimitedLogin(String email, String password) throws Exception {
+        var request = post("/api/v1/auth/login").header("X-Correlation-Id", CORRELATION)
+                .header("X-Forwarded-For", "198.51.100.5")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("email", email, "password", password == null ? "wrong" : password)));
+        return mvc.perform(request.with(servlet -> {
+            servlet.setRemoteAddr("192.0.2.32");
+            return servlet;
+        }));
     }
 
     private int registerTogether(CountDownLatch ready, String username) throws Exception {
@@ -265,7 +333,13 @@ class RegistrationTest {
     }
 
     private ResultActions loginRequest(String username, String password) throws Exception {
-        return accountRequest("/api/v1/auth/login", username, password, null);
+        return mvc.perform(post("/api/v1/auth/login").header("X-Correlation-Id", CORRELATION)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("email", username, "password", password)))
+                .with(request -> {
+                    request.setRemoteAddr("192.0.2." + (10 + Math.floorMod(username.hashCode(), 200)));
+                    return request;
+                }));
     }
 
     private String login(String username, String password) throws Exception {
@@ -285,8 +359,8 @@ class RegistrationTest {
     }
 
     private String username() {
-        String username = "phase2-" + UUID.randomUUID().toString().substring(0, 12);
-        testUsernames.add(username);
-        return username;
+        String email = "p8-" + UUID.randomUUID().toString().substring(0, 12) + "@example.test";
+        testEmails.add(email);
+        return email;
     }
 }

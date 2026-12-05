@@ -30,7 +30,7 @@ public class SecurityConfig {
                             .permitAll()
                             .requestMatchers(HttpMethod.GET,
                                     "/actuator/health",
-                                    "/", "/index.html", "/register.html", "/registration.js",
+                                    "/", "/index.html", "/register.html", "/registration.js", "/auth-form.js",
                                     "/app.css", "/app.js", "/parcels.js", "/skyline.png",
                                     "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                             .permitAll()

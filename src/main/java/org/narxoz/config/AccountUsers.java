@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class AccountUsers implements UserDetailsService {
@@ -24,21 +25,21 @@ public class AccountUsers implements UserDetailsService {
         this.encoder = encoder;
     }
 
-    public Optional<Account> register(String username, String password) {
-        return add(username, password, "CLIENT");
+    public Optional<Account> register(Profile profile, String password) {
+        return add(profile, password, "CLIENT");
     }
 
     @PreAuthorize("hasRole('ADMIN')")
-    public Optional<Account> createOperator(String username, String password) {
-        return add(username, password, "OPERATOR");
+    public Optional<Account> createOperator(Profile profile, String password) {
+        return add(profile, password, "OPERATOR");
     }
 
     @PreAuthorize("hasRole('ADMIN')")
     public List<Account> operators() {
         return jdbc.query("""
-                SELECT username, role, active FROM posttrack_account
+                SELECT username, email, role, active FROM posttrack_account
                 WHERE role = 'OPERATOR' ORDER BY username
-                """, (row, i) -> new Account(row.getString("username"), row.getString("role"),
+                """, (row, i) -> new Account(row.getString("username"), row.getString("email"), row.getString("role"),
                 row.getBoolean("active")));
     }
 
@@ -49,14 +50,14 @@ public class AccountUsers implements UserDetailsService {
                 SET active = ?,
                     token_version = token_version + CASE WHEN active <> ? THEN 1 ELSE 0 END
                 WHERE username = ? AND role = 'OPERATOR'
-                RETURNING username, role, active
-                """, rows -> rows.next() ? Optional.of(new Account(rows.getString("username"),
+                RETURNING username, email, role, active
+                """, rows -> rows.next() ? Optional.of(new Account(rows.getString("username"), rows.getString("email"),
                 rows.getString("role"), rows.getBoolean("active"))) : Optional.empty(),
                 active, active, normalize(username));
     }
 
     @Transactional
-    public void bootstrapAdmin(String username, String password) {
+    public void bootstrapAdmin(String email, String password) {
         // Serialize bootstraps on the same database across application instances.
         jdbc.execute("SELECT pg_advisory_xact_lock(18374562)");
         if (Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -64,22 +65,32 @@ public class AccountUsers implements UserDetailsService {
                 """, Boolean.class))) {
             return;
         }
-        if (add(username, password, "ADMIN").isEmpty()) {
-            throw new IllegalStateException("POSTTRACK_ADMIN_USERNAME is already taken");
+        if (add(new Profile(null, null, email, null), password, "ADMIN").isEmpty()) {
+            throw new IllegalStateException("POSTTRACK_ADMIN_EMAIL is already taken");
         }
     }
 
     @Override
-    public AccountPrincipal loadUserByUsername(String username) {
-        String key = normalize(username);
+    public AccountPrincipal loadUserByUsername(String email) {
         AccountPrincipal user = jdbc.query("""
-                SELECT password_hash, role, active, token_version FROM posttrack_account WHERE username = ?
-                """, rows -> rows.next() ? new AccountPrincipal(key, rows.getString("password_hash"),
-                rows.getString("role"), rows.getBoolean("active"), rows.getLong("token_version")) : null, key);
+                SELECT username, password_hash, role, active, token_version FROM posttrack_account
+                WHERE email IS NOT NULL AND lower(email COLLATE "C") = ?
+                """, rows -> rows.next() ? new AccountPrincipal(rows.getString("username"), rows.getString("password_hash"),
+                rows.getString("role"), rows.getBoolean("active"), rows.getLong("token_version")) : null,
+                AccountCredentials.normalizeEmail(email));
         if (user == null) {
             throw new UsernameNotFoundException("Unknown user");
         }
         return user;
+    }
+
+    public Profile profile(String accountId) {
+        return jdbc.query("""
+                SELECT first_name, last_name, email, phone FROM posttrack_account WHERE username = ?
+                """, rows -> rows.next()
+                ? new Profile(rows.getString("first_name"), rows.getString("last_name"),
+                        rows.getString("email"), rows.getString("phone"))
+                : new Profile(null, null, null, null), accountId);
     }
 
     boolean acceptsToken(String username, List<String> roles, long version) {
@@ -94,20 +105,23 @@ public class AccountUsers implements UserDetailsService {
                 """, Boolean.class, username, roles.getFirst(), version));
     }
 
-    private Optional<Account> add(String username, String password, String role) {
-        String key = normalize(username);
+    private Optional<Account> add(Profile profile, String password, String role) {
+        String key = UUID.randomUUID().toString().replace("-", "");
+        String email = AccountCredentials.normalizeEmail(profile.email());
         int inserted = jdbc.update("""
-                INSERT INTO posttrack_account (username, password_hash, role)
-                VALUES (?, ?, ?) ON CONFLICT (username) DO NOTHING
-                """, key, encoder.encode(password), role);
-        return inserted == 1 ? Optional.of(new Account(key, role, true)) : Optional.empty();
+                INSERT INTO posttrack_account (username, password_hash, role, first_name, last_name, email, phone)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (lower(email COLLATE "C")) WHERE email IS NOT NULL DO NOTHING
+                """, key, encoder.encode(password), role, profile.firstName(), profile.lastName(), email, profile.phone());
+        return inserted == 1 ? Optional.of(new Account(key, email, role, true)) : Optional.empty();
     }
 
     private static String normalize(String username) {
         return username.toLowerCase(Locale.ROOT);
     }
 
-    public record Account(String username, String role, boolean active) {}
+    public record Account(String username, String email, String role, boolean active) {}
+    public record Profile(String firstName, String lastName, String email, String phone) {}
 
     public static final class AccountPrincipal extends User {
         private final long tokenVersion;

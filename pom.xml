@@ -95,7 +95,7 @@
                         <POSTTRACK_JWT_SECRET>${env.POSTTRACK_TEST_JWT_SECRET}</POSTTRACK_JWT_SECRET>
                     </environmentVariables>
                     <excludedEnvironmentVariables>
-                        <excludedEnvironmentVariable>POSTTRACK_ADMIN_USERNAME</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>POSTTRACK_ADMIN_EMAIL</excludedEnvironmentVariable>
                         <excludedEnvironmentVariable>POSTTRACK_ADMIN_PASSWORD</excludedEnvironmentVariable>
                     </excludedEnvironmentVariables>
                 </configuration>

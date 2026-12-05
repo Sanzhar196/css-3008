@@ -1,4 +1,5 @@
-import { apiMessage, localizeAuthValidation, note, setBusy, setupParcelWorkspace, validatePassword } from './parcels.js';
+import { apiMessage, note, setBusy, setupParcelWorkspace } from './parcels.js';
+import { accountPayload, setupAuthForm } from './auth-form.js';
 
 const $ = id => document.getElementById(id);
 const operatorsPath = '/api/v1/admin/operators';
@@ -11,8 +12,8 @@ const roles = {
 let accessToken;
 let currentRole;
 const parcelWorkspace = setupParcelWorkspace(api);
-localizeAuthValidation($('login'));
-localizeAuthValidation($('createOperator'));
+setupAuthForm($('login'));
+setupAuthForm($('createOperator'));
 
 async function api(url, options = {}) {
   const id = crypto.randomUUID();
@@ -68,7 +69,7 @@ $('login').addEventListener('submit', async event => {
   note('loginFeedback', '');
   try {
     const loggedIn = await api('/api/v1/auth/login', json('POST', {
-      username: $('username').value,
+      email: $('email').value,
       password: $('password').value,
     }));
     if (!loggedIn.response.ok || !loggedIn.body?.accessToken) {
@@ -87,14 +88,20 @@ $('login').addEventListener('submit', async event => {
     const [label, description] = roles[role];
     const admin = role === 'ROLE_ADMIN';
     currentRole = role;
-    $('password').value = '';
+    $('login').reset();
     $('auth').hidden = true;
     $('session').hidden = false;
-    $('welcome').textContent = `Сәлем, ${me.body.username}!`;
+    const profile = me.body.profile;
+    const fullName = [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+    const display = fullName || profile.email || me.body.username;
+    $('welcome').textContent = `Сәлем, ${display}!`;
     $('roleLabel').textContent = label;
     $('welcomeNote').textContent = description;
-    $('headerUsername').textContent = $('identity').textContent = me.body.username;
-    $('avatar').textContent = me.body.username.slice(0, 1).toUpperCase();
+    $('headerUsername').textContent = display;
+    $('identity').textContent = fullName || 'Көрсетілмеген';
+    $('identityEmail').textContent = profile.email || 'Бекітілмеген';
+    $('identityPhone').textContent = profile.phone || 'Көрсетілмеген';
+    $('avatar').textContent = display.slice(0, 1).toUpperCase();
     $('identityRole').textContent = label;
     $('operatorsLink').hidden = $('facilitiesLink').hidden = $('adminStats').hidden = !admin;
     parcelWorkspace.start(role);
@@ -133,7 +140,7 @@ async function loadOperators() {
     const row = document.createElement('li');
     row.className = 'management-row';
     const name = document.createElement('strong');
-    name.textContent = operator.username;
+    name.textContent = operator.email || operator.username;
     const badge = document.createElement('span');
     badge.className = 'badge';
     badge.dataset.status = operator.active ? 'active' : 'inactive';
@@ -142,7 +149,7 @@ async function loadOperators() {
     toggle.type = 'button';
     toggle.className = 'secondary';
     toggle.textContent = operator.active ? 'Өшіру' : 'Қосу';
-    toggle.setAttribute('aria-label', `${operator.username}: ${toggle.textContent}`);
+    toggle.setAttribute('aria-label', `${operator.email || operator.username}: ${toggle.textContent}`);
     toggle.addEventListener('click', async () => {
       const done = setBusy(toggle, 'Сақталуда…');
       try {
@@ -174,15 +181,13 @@ $('loadOperators').addEventListener('click', () => {
 
 $('createOperator').addEventListener('submit', async event => {
   event.preventDefault();
-  if (!validatePassword($('operatorPassword'), 'operatorFeedback')) return;
   const form = event.currentTarget;
+  const data = accountPayload(form, 'operatorFeedback');
+  if (!data) return;
   const done = setBusy(event.submitter, 'Қосылуда…');
   note('operatorFeedback', '');
   try {
-    const created = await adminRequest(operatorsPath, json('POST', {
-      username: $('operatorUsername').value,
-      password: $('operatorPassword').value,
-    }));
+    const created = await adminRequest(operatorsPath, json('POST', data));
     if (created) {
       form.reset();
       note('operatorFeedback', 'Оператор қосылды.');
@@ -205,5 +210,5 @@ $('logout').addEventListener('click', () => {
   note('operatorFeedback', '');
   history.replaceState(null, '', location.pathname);
   note('loginFeedback', 'Аккаунттан шықтыңыз.');
-  $('username').focus();
+  $('email').focus();
 });

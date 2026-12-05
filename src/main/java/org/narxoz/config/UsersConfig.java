@@ -1,7 +1,10 @@
 package org.narxoz.config;
 
 import jakarta.validation.Validator;
-import org.narxoz.handler.RegistrationRequest;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,17 +15,19 @@ public class UsersConfig {
     @Bean
     ApplicationRunner initialAdmin(AccountUsers users, Environment environment, Validator validator) {
         return args -> {
-            String username = environment.getProperty("POSTTRACK_ADMIN_USERNAME", "");
-            String password = environment.getProperty("POSTTRACK_ADMIN_PASSWORD", "");
-            if (username.isEmpty() && password.isEmpty()) {
+            String email = AccountCredentials.normalizeEmail(environment.getProperty("POSTTRACK_ADMIN_EMAIL", ""));
+            if (email.isEmpty()) {
                 return;
             }
-            var credentials = new RegistrationRequest(username, password);
-            if (!validator.validate(credentials).isEmpty() || credentials.passwordProblem() != null
-                    || password.codePointCount(0, password.length()) < 16) {
-                throw new IllegalStateException("Set a valid POSTTRACK_ADMIN_USERNAME and a password of at least 16 characters without exceeding 72 UTF-8 bytes");
+            String password = environment.getProperty("POSTTRACK_ADMIN_PASSWORD", "");
+            if (!validator.validate(new AdminEmail(email)).isEmpty()
+                    || AccountCredentials.passwordProblem(password) != null) {
+                throw new IllegalStateException("Set a valid POSTTRACK_ADMIN_EMAIL and a strong POSTTRACK_ADMIN_PASSWORD");
             }
-            users.bootstrapAdmin(username, password);
+            users.bootstrapAdmin(email, password);
         };
     }
+
+    private record AdminEmail(@NotBlank @Email @Pattern(regexp = AccountCredentials.EMAIL_PATTERN)
+                              @Size(max = AccountCredentials.EMAIL_MAX) String email) {}
 }

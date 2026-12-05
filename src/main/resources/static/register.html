@@ -8,27 +8,44 @@
     <link rel="stylesheet" href="/app.css">
   </head>
   <body>
-    <main class="auth-layout">
+    <main class="auth-layout auth-registration">
       <section class="auth-content">
         <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Post<span>Track</span></a>
         <form id="register" class="auth-form" method="post">
           <h1>Клиент аккаунтын ашу</h1>
           <p class="muted">Тіркелгеннен кейін маркетплейс жөнелтілімдерін қоса аласыз.</p>
+          <div class="form-grid">
+            <label>Аты<input id="newFirstName" data-account-field="firstName" maxlength="80" required autocomplete="given-name"></label>
+            <label>Тегі<input id="newLastName" data-account-field="lastName" maxlength="80" required autocomplete="family-name"></label>
+          </div>
+          <label>Электрондық пошта<input id="newEmail" data-account-field="email" type="email" maxlength="254" required autocomplete="email" autocapitalize="none" spellcheck="false"></label>
+          <label>Телефон нөмірі<input id="newPhone" data-account-field="phone" type="tel" maxlength="32" required autocomplete="tel" placeholder="+7 (7XX) XXX-XX-XX"></label>
           <div class="field-group">
-            <label>Пайдаланушы аты
-              <input id="newUsername" required minlength="3" maxlength="32"
-                     pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,31}"
-                     autocomplete="username" autocapitalize="none" spellcheck="false"
-                     aria-describedby="usernameHint">
-            </label>
-            <small id="usernameHint">3–32 таңба. Латын әріптерін, сандарды, нүктені, астыңғы сызықты немесе дефисті қолданыңыз. Бірінші таңба әріп не сан болсын.</small>
+            <label for="newPassword">Құпиясөз</label>
+            <div class="password-field">
+              <input id="newPassword" data-account-field="password" type="password" required autocomplete="new-password" aria-describedby="passwordChecks">
+              <button type="button" class="secondary password-toggle" data-password-toggle="Құпиясөзді" aria-controls="newPassword" aria-pressed="false">Көрсету</button>
+            </div>
+          </div>
+          <div class="password-guide" id="passwordChecks">
+            <div class="strength-row"><label for="strength">Құпиясөз беріктігі</label><strong data-strength></strong></div>
+            <meter id="strength" min="0" max="5" low="3" high="5" optimum="5" value="0"></meter>
+            <ul class="password-checks">
+              <li data-password-check><span aria-hidden="true">○</span> Кемінде 12 таңба</li>
+              <li data-password-check><span aria-hidden="true">○</span> Бас әріп</li>
+              <li data-password-check><span aria-hidden="true">○</span> Кіші әріп</li>
+              <li data-password-check><span aria-hidden="true">○</span> Сан</li>
+              <li data-password-check><span aria-hidden="true">○</span> Арнайы таңба</li>
+              <li data-password-check><span aria-hidden="true">○</span> UTF-8 бойынша 72 байтқа дейін</li>
+            </ul>
           </div>
           <div class="field-group">
-            <label>Құпиясөз
-              <input id="newPassword" type="password" required minlength="8" maxlength="72"
-                     autocomplete="new-password" aria-describedby="passwordHint">
-            </label>
-            <small id="passwordHint">Кемінде 8 таңба, UTF-8 бойынша ең көбі 72 байт.</small>
+            <label for="newConfirm">Құпиясөзді қайталау</label>
+            <div class="password-field">
+              <input id="newConfirm" data-account-field="confirmPassword" type="password" required autocomplete="new-password">
+              <button type="button" class="secondary password-toggle" data-password-toggle="Қайталанған құпиясөзді" aria-controls="newConfirm" aria-pressed="false">Көрсету</button>
+            </div>
+            <small data-confirmation class="confirmation-hint"></small>
           </div>
           <p id="registrationResult" class="notice" role="status" hidden></p>
           <button type="submit">Тіркелу</button>

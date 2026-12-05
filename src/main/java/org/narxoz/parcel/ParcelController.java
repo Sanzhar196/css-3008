@@ -4,9 +4,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import org.narxoz.config.AccountCredentials;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.util.List;
@@ -47,7 +52,11 @@ public class ParcelController {
     @Operation(summary = "Register a parcel for a client", description = "Requires OPERATOR.")
     public ResponseEntity<ParcelResponse> registerForClient(@Valid @RequestBody OperatorRegistration body,
                                                              Authentication auth) {
-        return created(parcels.registerForClient(auth, body.clientUsername(), body.marketplace(),
+        if ((body.clientUsername() == null) == (body.clientEmail() == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "provide one client identifier");
+        }
+        String client = body.clientEmail() != null ? body.clientEmail() : body.clientUsername();
+        return created(parcels.registerForClient(auth, client, body.marketplace(),
                 body.externalTrackingNumber()));
     }
 
@@ -101,7 +110,13 @@ public class ParcelController {
     public record StatusUpdate(@NotNull ParcelStatus status, UUID facilityId) {}
 
     public record OperatorRegistration(
-            @NotBlank @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_.-]{2,31}") String clientUsername,
+            @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_.-]{2,31}") String clientUsername,
+            @Email @Size(max = AccountCredentials.EMAIL_MAX)
+            @Pattern(regexp = AccountCredentials.EMAIL_PATTERN) String clientEmail,
             @NotBlank @Pattern(regexp = MARKETPLACE_PATTERN) String marketplace,
-            @NotBlank @Pattern(regexp = TRACKING_PATTERN) String externalTrackingNumber) {}
+            @NotBlank @Pattern(regexp = TRACKING_PATTERN) String externalTrackingNumber) {
+        public OperatorRegistration {
+            clientEmail = AccountCredentials.normalizeEmail(clientEmail);
+        }
+    }
 }
