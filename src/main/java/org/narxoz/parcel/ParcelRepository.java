@@ -53,6 +53,16 @@ public class ParcelRepository {
                 .getResultList().stream().findFirst();
     }
 
+    Optional<ParcelEntity> findByTrackingNumber(String trackingNumber, String owner) {
+        return entities.createQuery("""
+                SELECT p FROM ParcelEntity p
+                WHERE p.trackingNumber = :tracking AND (:owner = '' OR p.clientUsername = :owner)
+                """, ParcelEntity.class)
+                .setParameter("tracking", trackingNumber)
+                .setParameter("owner", owner)
+                .getResultList().stream().findFirst();
+    }
+
     Optional<ParcelEntity> lock(UUID id) {
         return Optional.ofNullable(entities.find(ParcelEntity.class, id, LockModeType.PESSIMISTIC_WRITE));
     }

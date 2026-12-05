@@ -2,9 +2,17 @@ package org.narxoz.parcel;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
+import com.google.zxing.MultiFormatReader;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.common.HybridBinarizer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.narxoz.config.Application;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -18,6 +26,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.imageio.ImageIO;
+import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -529,6 +539,68 @@ class ParcelManagementTest {
     private static Map<String, Object> tariff(String name, String price, String minimum, boolean active, String currency) {
         return Map.of("name", name, "route", DELIVERY_ROUTE, "pricePerKg", price, "minimumCharge", minimum,
                 "currency", currency, "active", active);
+    }
+
+    @Test
+    void exactTrackingLookupIsScopedReadOnlyAndUsesOnlyInternalTrackingNumbers() throws Exception {
+        JsonNode parcel = create(client, "scan-lookup");
+        String lookup = PARCELS + "/lookup";
+        String id = parcel.get("id").asText();
+        String code = parcel.get("trackingNumber").asText();
+        mvc.perform(get(lookup).param("trackingNumber", code)).andExpect(status().isUnauthorized());
+        mvc.perform(as(get(lookup).param("trackingNumber", code), otherClient, "CLIENT"))
+                .andExpect(status().isNotFound());
+        for (String role : List.of("CLIENT", "OPERATOR", "ADMIN")) {
+            String actor = switch (role) {
+                case "CLIENT" -> client;
+                case "OPERATOR" -> operator;
+                default -> "admin-test";
+            };
+            mvc.perform(as(get(lookup).param("trackingNumber", "  " + code.toLowerCase(Locale.ROOT) + "  "), actor, role))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(id))
+                    .andExpect(jsonPath("$.status").value("REGISTERED"));
+        }
+        mvc.perform(as(get(lookup).param("trackingNumber", "PT-" + "0".repeat(32)), operator, "OPERATOR"))
+                .andExpect(status().isNotFound());
+        mvc.perform(as(get(lookup).param("trackingNumber", external("scan-lookup")), operator, "OPERATOR"))
+                .andExpect(status().isBadRequest());
+        assertEquals(1, countEvents(id));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"qr, QR_CODE", "barcode, CODE_128"})
+    void protectedPngLabelsDecodeToOnlyTheTrackingNumber(String endpoint, BarcodeFormat format) throws Exception {
+        JsonNode parcel = create(client, "label-" + endpoint);
+        String tracking = parcel.get("trackingNumber").asText();
+        String path = PARCELS + "/" + parcel.get("id").asText() + "/label/" + endpoint;
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(as(get(path), otherClient, "CLIENT")).andExpect(status().isNotFound());
+        mvc.perform(as(get(PARCELS + "/" + UUID.randomUUID() + "/label/" + endpoint), operator, "OPERATOR"))
+                .andExpect(status().isNotFound());
+
+        for (String role : List.of("CLIENT", "OPERATOR", "ADMIN")) {
+            String actor = switch (role) {
+                case "CLIENT" -> client;
+                case "OPERATOR" -> operator;
+                default -> "admin-test";
+            };
+            byte[] png = mvc.perform(as(get(path), actor, role))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", "image/png"))
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().string("X-Correlation-Id", CORRELATION))
+                    .andExpect(header().string("Content-Disposition", "inline; filename=\"" + tracking + "-" + endpoint + ".png\""))
+                    .andReturn().getResponse().getContentAsByteArray();
+            var image = ImageIO.read(new ByteArrayInputStream(png));
+            int width = image.getWidth();
+            int height = image.getHeight();
+            var source = new RGBLuminanceSource(width, height, image.getRGB(0, 0, width, height, null, 0, width));
+            var decoded = new MultiFormatReader().decode(new BinaryBitmap(new HybridBinarizer(source)),
+                    Map.of(DecodeHintType.POSSIBLE_FORMATS, List.of(format)));
+            assertEquals(format, decoded.getBarcodeFormat());
+            assertEquals(tracking, decoded.getText());
+        }
     }
 
     private int countEvents(String id) {

@@ -31,7 +31,7 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET,
                                     "/actuator/health",
                                     "/", "/index.html", "/register.html", "/registration.js", "/auth-form.js",
-                                    "/app.css", "/app.js", "/parcels.js", "/warehouse.js", "/tariffs.js", "/skyline.png",
+                                    "/app.css", "/app.js", "/parcels.js", "/warehouse.js", "/tariffs.js", "/parcel-labels.js", "/parcel-scanning.js", "/camera-scanner.js", "/camera-scanner.js", "/skyline.png",
                                     "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                             .permitAll()
                             // These exact paths are excluded from Actuator and should resolve to 404.
@@ -55,7 +55,9 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/api/v1/parcels/*/transitions").hasRole("OPERATOR")
                             .requestMatchers(HttpMethod.GET, "/api/v1/parcels/*/history")
                             .hasAnyRole("CLIENT", "OPERATOR", "ADMIN")
-                            .requestMatchers(HttpMethod.GET, "/api/v1/parcels", "/api/v1/parcels/{id}")
+                            .requestMatchers(HttpMethod.GET, "/api/v1/parcels", "/api/v1/parcels/{id}",
+                                    "/api/v1/parcels/lookup", "/api/v1/parcels/*/label/qr",
+                                    "/api/v1/parcels/*/label/barcode")
                             .hasAnyRole("CLIENT", "OPERATOR", "ADMIN")
                             .requestMatchers(HttpMethod.GET, "/api/v1/facilities").hasAnyRole("OPERATOR", "ADMIN")
                             .requestMatchers(HttpMethod.POST, "/api/v1/facilities").hasRole("ADMIN")

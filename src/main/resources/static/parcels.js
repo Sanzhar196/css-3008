@@ -25,6 +25,8 @@ export function note(id, message, tone = 'info') {
 }
 
 const knownErrors = {
+  'invalid PostTrack tracking number': 'PostTrack трек-нөмірін дұрыс енгізіңіз.',
+  'parcel not found': 'Жөнелтілім табылмады.',
   'no active tariff for route': 'Бұл маршрут үшін белсенді тариф жоқ.',
   'an active tariff already exists for route': 'Бұл маршрут үшін белсенді тариф бар.',
   'delivery price already finalized for another route': 'Жеткізу құны басқа маршрут үшін бекітілген.',
@@ -82,7 +84,7 @@ const kzt = new Intl.NumberFormat('kk-KZ', { style: 'currency', currency: 'KZT',
   minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const formatKzt = amount => kzt.format(String(amount));
 
-export function setupParcelWorkspace(api) {
+export function setupParcelWorkspace(api, labels) {
   const registration = $('parcelRegister');
   const lookup = $('parcelClientLookup');
   const clientCodeInput = $('operatorClientCode');
@@ -271,6 +273,7 @@ export function setupParcelWorkspace(api) {
     if (detailId !== id) {
       pendingTransition = undefined;
       $('parcelDetail').hidden = true;
+      labels.clear();
     }
     if (detailId !== id) {
       finalizePrice.reset();
@@ -323,6 +326,7 @@ export function setupParcelWorkspace(api) {
     }));
     $('parcelDetail').hidden = false;
     renderTracking(parcel, history);
+    void labels.show(parcel, role !== 'ROLE_CLIENT');
     if (focus) $('parcelDetail').focus();
     editor.hidden = transition.hidden = !operator;
     if (!editor.hidden) {
@@ -401,6 +405,7 @@ export function setupParcelWorkspace(api) {
 
   function closeDetail() {
     $('parcelDetail').hidden = true;
+    labels.clear();
     detailId = undefined;
     ++detailRevision;
   }
@@ -581,6 +586,7 @@ export function setupParcelWorkspace(api) {
   $('cancelFacilityEdit').addEventListener('click', () => editFacility());
 
   function stop() {
+    labels.clear();
     session?.abort();
     session = undefined;
     role = undefined;
@@ -634,5 +640,5 @@ export function setupParcelWorkspace(api) {
     if (admin) void loadFacilities();
   }
 
-  return { start, stop };
+  return { start, stop, open: id => loadDetail(id, true) };
 }

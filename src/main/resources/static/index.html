@@ -49,6 +49,7 @@
         <nav id="workspaceNav" aria-label="Негізгі навигация">
           <a href="#overview" data-page="overview"><span class="nav-icon" aria-hidden="true">▦</span> <span>Шолу</span></a>
           <a href="#parcels" data-page="parcels"><span class="nav-icon" aria-hidden="true">◇</span> <span id="parcelsNavLabel">Жөнелтілімдер</span></a>
+          <a id="scanLink" href="#parcel-scan" data-page="parcel-scan" hidden><span class="nav-icon" aria-hidden="true">▤</span> <span>Жөнелтілімді сканерлеу</span></a>
           <a id="warehouseAddressLink" href="#warehouse-address" data-page="warehouse-address" hidden><span class="nav-icon" aria-hidden="true">⌖</span> <span>Қытайдағы мекенжайым</span></a>
           <a id="calculatorLink" href="#delivery-calculator" data-page="delivery-calculator" hidden><span class="nav-icon" aria-hidden="true">₸</span> <span>Жеткізу калькуляторы</span></a>
           <a id="tariffsLink" href="#tariffs" data-page="tariffs" hidden><span class="nav-icon" aria-hidden="true">₸</span> <span>Жеткізу тарифтері</span></a>
@@ -124,6 +125,25 @@
             <section id="parcelDetail" class="card detail-panel" tabindex="-1" hidden>
               <h3>Жөнелтілім туралы ақпарат</h3>
               <dl id="parcelFields"></dl>
+              <section id="parcelLabel" class="parcel-label" aria-labelledby="parcelLabelHeading" hidden>
+                <h3 id="parcelLabelHeading">Жөнелтілім кодтары</h3>
+                <p class="tracking-label"><strong id="parcelLabelTracking"></strong>
+                  <button id="copyParcelTracking" class="secondary" type="button">Трек-нөмірді көшіру</button>
+                </p>
+                <p id="parcelLabelFeedback" class="notice" role="status" hidden></p>
+                <div id="parcelLabelImages" class="parcel-label-images" hidden>
+                  <figure><img id="parcelQr" alt="Жөнелтілімнің QR коды" width="320" height="320">
+                    <figcaption><a id="downloadQr" download>QR кодын жүктеу</a></figcaption>
+                  </figure>
+                  <figure><img id="parcelBarcode" alt="Жөнелтілімнің Code 128 штрихкоды" width="1120" height="220">
+                    <figcaption><a id="downloadBarcode" download>Штрихкодты жүктеу</a></figcaption>
+                  </figure>
+                </div>
+                <div id="parcelLabelActions" class="inline-actions" hidden>
+                  <button id="downloadParcelLabel" class="secondary" type="button">Жапсырманы жүктеу</button>
+                  <button id="printParcelLabel" type="button">Жапсырманы басып шығару</button>
+                </div>
+              </section>
               <section class="tracking-panel" lang="kk" aria-labelledby="trackingHeading">
                 <h3 id="trackingHeading">Жеткізу барысы</h3>
                 <p id="trackingSummary"></p>
@@ -166,6 +186,26 @@
                 <button type="submit">Деректерді сақтау</button>
               </form>
             </section>
+          </section>
+
+          <section id="parcel-scan" class="view" data-view tabindex="-1" hidden>
+            <h1>Жөнелтілімді сканерлеу</h1>
+            <div class="card scanner-card">
+              <h2>Камера</h2>
+              <div class="inline-actions">
+                <button id="startCamera" type="button">Камераны қосу</button>
+                <button id="stopCamera" class="secondary" type="button" hidden>Камераны тоқтату</button>
+              </div>
+              <video id="scanVideo" playsinline muted autoplay hidden aria-label="Сканер камерасы"></video>
+              <p id="cameraFeedback" class="notice" role="status" hidden></p>
+              <form id="parcelScanForm">
+                <label>PostTrack трек-нөмірі<input id="scanTracking" required maxlength="35" autocomplete="off" spellcheck="false"></label>
+                <p>USB сканерімен оқу алдында трек-нөмір өрісін таңдаңыз. Нөмірді қолмен де енгізуге болады.</p>
+                <button type="submit">Жөнелтілімді табу</button>
+              </form>
+              <p id="scanFeedback" class="notice" role="status" hidden></p>
+              <button id="openScannedParcel" class="secondary" type="button" hidden>Жөнелтілімді ашу</button>
+            </div>
           </section>
 
           <section id="delivery-calculator" class="view" data-view tabindex="-1" hidden>
@@ -306,6 +346,7 @@
         </main>
       </div>
     </div>
+    <img id="parcelPrint" alt="PostTrack жөнелтілім жапсырмасы" hidden>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

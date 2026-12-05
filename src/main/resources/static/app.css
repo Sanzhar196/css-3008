@@ -238,3 +238,24 @@ dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }
   .address-fields dt { padding-bottom: 0; }
   .address-fields dd { margin-bottom: .25rem; }
 }
+
+.parcel-label { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1.25rem; }
+.tracking-label, .inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-block: .65rem; }
+.tracking-label strong { overflow-wrap: anywhere; }
+.parcel-label-images { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 1rem; }
+.parcel-label-images figure { display: grid; align-content: start; gap: .4rem; margin: 0; }
+.parcel-label-images img { display: block; max-width: 100%; height: auto; background: white; }
+#parcelQr { max-width: min(100%, 180px); }
+.scanner-card { max-width: 48rem; }
+.scanner-card video { display: block; max-width: 100%; max-height: 45vh; border-radius: .6rem; margin-block: .75rem; }
+.scanner-card form { margin-top: 1rem; }
+#parcelPrint { display: none; }
+
+@media (max-width: 540px) {
+  .parcel-label-images { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  body.printing-parcel > :not(#parcelPrint) { display: none !important; }
+  body.printing-parcel { min-height: 0; margin: 0; padding: 0; background: white; }
+  body.printing-parcel #parcelPrint { display: block; width: 105mm; max-width: 100%; height: auto; break-inside: avoid; }
+}

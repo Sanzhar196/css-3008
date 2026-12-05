@@ -247,6 +247,34 @@ billed weight and timestamp are saved. Repeating finalization with the same
 route returns the saved snapshot. A different route returns a conflict. Later
 tariff or measured weight changes do not recalculate finalized charges.
 
+## Parcel codes and scanning
+
+PostTrack generates QR and Code 128 PNGs on demand with ZXing. The payload is
+the internal `PT-…` tracking number. Images have no public links, are not stored,
+and are served with `Cache-Control: no-store`.
+
+| Method and route | Access | Purpose |
+| --- | --- | --- |
+| `GET /api/v1/parcels/lookup?trackingNumber=…` | CLIENT, OPERATOR, ADMIN | Read the exact internal tracking number. An unknown number or parcel outside client ownership returns 404. |
+| `GET /api/v1/parcels/{id}/label/qr` | CLIENT, OPERATOR, ADMIN | Download the QR code as PNG. |
+| `GET /api/v1/parcels/{id}/label/barcode` | CLIENT, OPERATOR, ADMIN | Download the Code 128 barcode as PNG. |
+
+A client can copy the tracking number and download both codes from their parcel
+details. An operator or admin can download a combined PostTrack PNG label or
+open the browser's print dialog from that same view. Print layout shows only
+the label with both codes and the visible tracking number.
+
+Operators use **Жөнелтілімді сканерлеу** to read a code with a camera, USB
+keyboard-wedge scanner, or manual input. For USB, focus the
+tracking field and use the scanner's Enter suffix or submit the form. Camera
+mode needs a secure context and native BarcodeDetector support for QR or Code
+128. If unavailable or denied, the input and Find button remain usable.
+Successful camera reads stop capture. The result opens the existing parcel
+view, where permitted status changes remain explicit operator actions.
+
+Run the browser logic tests with `node --test src/test/js/*.test.mjs` on Node 24.
+The Maven suite decodes both PNG formats and checks parcel ownership and roles.
+
 ## OpenAPI and diagnostics
 
 Open [Swagger UI](http://localhost:8082/swagger-ui.html) or

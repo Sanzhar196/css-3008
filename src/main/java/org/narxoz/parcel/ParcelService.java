@@ -72,6 +72,17 @@ public class ParcelService {
         return parcels.history(id, owner.isEmpty());
     }
 
+    @PreAuthorize("hasAnyRole('CLIENT', 'OPERATOR', 'ADMIN')")
+    @Transactional(readOnly = true)
+    public ParcelResponse lookup(Authentication auth, String trackingNumber) {
+        String key = trackingNumber.strip();
+        if (!key.matches("[Pp][Tt]-[0-9a-fA-F]{32}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid PostTrack tracking number");
+        }
+        return parcels.findByTrackingNumber(key.toUpperCase(Locale.ROOT), ownerScope(auth))
+                .map(ParcelResponse::from).orElseThrow(ParcelService::missing);
+    }
+
     @PreAuthorize("hasRole('OPERATOR')")
     @Transactional(readOnly = true)
     public List<ParcelStatus> availableTransitions(UUID id) {

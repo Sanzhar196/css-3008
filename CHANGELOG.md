@@ -1,5 +1,10 @@
 # Changelog
 
+## PostTrack Phase 11 — Unreleased
+
+- Protected QR and Code 128 PNGs, exact tracking lookup, and branded print labels.
+- Operator camera scanning with USB and manual entry fallback.
+
 ## PostTrack Phase 10 — Unreleased
 
 - Client delivery estimates and ADMIN tariff management for KZT routes.

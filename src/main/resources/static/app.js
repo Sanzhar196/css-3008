@@ -2,6 +2,8 @@ import { apiMessage, note, setBusy, setupParcelWorkspace } from './parcels.js';
 import { accountPayload, setupAuthForm } from './auth-form.js';
 import { setupWarehouseAddress } from './warehouse.js';
 import { setupTariffs } from './tariffs.js';
+import { setupParcelLabels } from './parcel-labels.js';
+import { setupParcelScanning } from './parcel-scanning.js';
 
 const $ = id => document.getElementById(id);
 const operatorsPath = '/api/v1/admin/operators';
@@ -13,18 +15,22 @@ const roles = {
 
 let accessToken;
 let currentRole;
-const parcelWorkspace = setupParcelWorkspace(api);
+const parcelWorkspace = setupParcelWorkspace(api, setupParcelLabels(api));
+const scanning = setupParcelScanning(api, id => {
+  location.hash = 'parcels';
+  return parcelWorkspace.open(id);
+});
 const warehouseAddress = setupWarehouseAddress(api);
 const tariffs = setupTariffs(api);
 setupAuthForm($('login'));
 setupAuthForm($('createOperator'));
 
-async function api(url, options = {}) {
+async function api(url, { png = false, ...options } = {}) {
   const id = crypto.randomUUID();
   const headers = { 'X-Correlation-Id': id, ...options.headers };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const response = await fetch(url, { ...options, headers });
-  const body = await response.json().catch(() => null);
+  const body = png && response.ok ? await response.blob() : await response.json().catch(() => null);
   return { response, body, id };
 }
 
@@ -49,6 +55,7 @@ function displayPage(focus = false) {
   }
   $('pageLabel').textContent = active.lastElementChild.textContent;
   tariffs.visit(view.id);
+  if (view.id !== 'parcel-scan') scanning.clear();
   if (view.id === 'warehouse-address') void warehouseAddress.load();
   else warehouseAddress.clear();
   collapseMenu();
@@ -113,6 +120,7 @@ $('login').addEventListener('submit', async event => {
     $('operatorsLink').hidden = $('facilitiesLink').hidden = $('adminStats').hidden = !admin;
     $('warehouseAddressLink').hidden = $('calculatorLink').hidden = role !== 'ROLE_CLIENT';
     $('tariffsLink').hidden = !admin;
+    $('scanLink').hidden = role !== 'ROLE_OPERATOR';
     parcelWorkspace.start(role);
     if (admin) void loadOperators();
     displayPage(true);
@@ -213,6 +221,7 @@ $('logout').addEventListener('click', () => {
   parcelWorkspace.stop();
   warehouseAddress.clear();
   tariffs.clear();
+  scanning.clear();
   $('session').hidden = true;
   $('auth').hidden = false;
   $('operatorList').replaceChildren();

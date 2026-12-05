@@ -96,3 +96,12 @@ PostTrack API and its Bearer authentication scheme.
 - Finalize a weighed parcel's charge with a persistent tariff snapshot.
 - Verify rounding, minimums, authorization, missing tariffs and snapshot
   stability after tariff edits. Use synthetic tariff values in tests only.
+
+## Phase 11 — QR codes, barcodes and scanning
+
+- Generate owner-scoped QR and Code 128 labels from internal tracking numbers.
+- Provide exact lookup, camera scanning on supported browsers, USB/manual entry,
+  and staff print/download controls.
+- Verify both decoded payloads, authorization and the read-only scan flow.
+- Run Maven verify and Node scanner tests. Verify camera and print availability
+  separately from simulated browser APIs.
