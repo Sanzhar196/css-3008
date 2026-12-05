@@ -50,6 +50,8 @@
           <a href="#overview" data-page="overview"><span class="nav-icon" aria-hidden="true">▦</span> <span>Шолу</span></a>
           <a href="#parcels" data-page="parcels"><span class="nav-icon" aria-hidden="true">◇</span> <span id="parcelsNavLabel">Жөнелтілімдер</span></a>
           <a id="warehouseAddressLink" href="#warehouse-address" data-page="warehouse-address" hidden><span class="nav-icon" aria-hidden="true">⌖</span> <span>Қытайдағы мекенжайым</span></a>
+          <a id="calculatorLink" href="#delivery-calculator" data-page="delivery-calculator" hidden><span class="nav-icon" aria-hidden="true">₸</span> <span>Жеткізу калькуляторы</span></a>
+          <a id="tariffsLink" href="#tariffs" data-page="tariffs" hidden><span class="nav-icon" aria-hidden="true">₸</span> <span>Жеткізу тарифтері</span></a>
           <a id="facilitiesLink" href="#facilities" data-page="facilities" hidden><span class="nav-icon" aria-hidden="true">⌂</span> <span>Нысандар</span></a>
           <a id="operatorsLink" href="#operators" data-page="operators" hidden><span class="nav-icon" aria-hidden="true">⊕</span> <span>Операторлар</span></a>
           <a href="#profile" data-page="profile"><span class="nav-icon" aria-hidden="true">◎</span> <span>Профиль</span></a>
@@ -83,7 +85,7 @@
               <article><span class="metric-icon amber" aria-hidden="true">⌂</span><span>Белсенді қоймалар</span><strong id="statWarehouses">—</strong></article>
               <article><span class="metric-icon" aria-hidden="true">⌖</span><span>Белсенді алу пункттері</span><strong id="statPickupPoints">—</strong></article>
             </div>
-            <aside class="future-note"><strong>Жоспарлануда</strong><span>Жеткізу құнын есептеу және төлем.</span></aside>
+            <aside class="future-note"><strong>Жоспарлануда</strong><span>Онлайн төлем.</span></aside>
           </section>
 
           <section id="parcels" class="view" data-view tabindex="-1" hidden>
@@ -140,6 +142,16 @@
                   <button type="submit">Мәртебені сақтау</button>
                 </div>
               </form>
+              <form id="finalizePrice" hidden>
+                <h3>Жеткізу құнын бекіту</h3>
+                <p>Сақталған салмақ пен маршруттың белсенді тарифі қолданылады. Бекітілген баға кейін тариф өзгерсе де сақталады.</p>
+                <p id="priceFeedback" class="notice" role="status" hidden></p>
+                <div class="form-grid">
+                  <label>Жөнелту елінің коды<input name="originCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="CN" required autocapitalize="characters"></label>
+                  <label>Жеткізу елінің коды<input name="destinationCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="KZ" required autocapitalize="characters"></label>
+                </div>
+                <button type="submit">Құнын бекіту</button>
+              </form>
               <form id="parcelEdit" hidden>
                 <h3>Жөнелтілім деректерін өңдеу</h3>
                 <p id="detailFeedback" class="notice" role="status" hidden></p>
@@ -154,6 +166,45 @@
                 <button type="submit">Деректерді сақтау</button>
               </form>
             </section>
+          </section>
+
+          <section id="delivery-calculator" class="view" data-view tabindex="-1" hidden>
+            <h1>Жеткізу калькуляторы</h1>
+            <form id="quoteForm" class="card">
+              <p>Елдердің екі әріптік кодын және жөнелтілім салмағын енгізіңіз.</p>
+              <div class="form-grid">
+                  <label>Жөнелту елінің коды<input name="originCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="CN" required autocapitalize="characters"></label>
+                  <label>Жеткізу елінің коды<input name="destinationCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="KZ" required autocapitalize="characters"></label>
+                </div>
+              <label>Салмағы (кг)<input name="weightKg" type="number" min="0.001" max="9999999.999" step="0.001" required inputmode="decimal"></label>
+              <button type="submit">Жеткізу құнын есептеу</button>
+              <p id="quoteFeedback" class="notice" role="status" hidden></p>
+              <div id="quoteResult" aria-live="polite" hidden>
+                <h2>Болжамды жеткізу құны</h2>
+                <dl id="quoteFields"></dl>
+              </div>
+            </form>
+          </section>
+
+          <section id="tariffs" class="view" data-view tabindex="-1" hidden>
+            <h1>Жеткізу тарифтері</h1>
+            <p id="tariffFeedback" class="notice" role="status" hidden></p>
+            <div class="management-grid">
+              <div class="card"><h2>Тарифтер тізімі</h2><ul id="tariffList" class="plain-list"></ul></div>
+              <form id="tariffForm" class="card">
+                <h2 id="tariffFormHeading">Тариф қосу</h2>
+                <label>Тариф атауы<input name="name" maxlength="120" required></label>
+                <div class="form-grid">
+                  <label>Жөнелту елінің коды<input name="originCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="CN" required autocapitalize="characters"></label>
+                  <label>Жеткізу елінің коды<input name="destinationCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="KZ" required autocapitalize="characters"></label>
+                </div>
+                <label>Бір килограмм бағасы (KZT)<input name="pricePerKg" type="number" min="0.01" max="9999999999.99" step="0.01" required inputmode="decimal"></label>
+                <label>Ең төменгі төлем (KZT)<input name="minimumCharge" type="number" min="0" max="9999999999.99" step="0.01" required inputmode="decimal"></label>
+                <label class="check-field"><input name="active" type="checkbox" checked> Белсенді</label>
+                <button type="submit">Тарифті сақтау</button>
+                <button id="cancelTariffEdit" class="secondary" type="button" hidden>Өзгерістен бас тарту</button>
+              </form>
+            </div>
           </section>
 
           <section id="warehouse-address" class="view" data-view tabindex="-1" hidden>

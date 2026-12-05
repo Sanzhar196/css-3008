@@ -49,6 +49,8 @@ class ParcelManagementTest {
     private static final String FACILITIES = "/api/v1/facilities";
     private static final String PERSONAL_ADDRESS = "/api/v1/me/warehouse-address";
     private static final String CLIENT_LOOKUP = "/api/v1/clients/by-code/";
+    private static final String TARIFFS = "/api/v1/delivery-tariffs";
+    private static final Map<String, String> DELIVERY_ROUTE = Map.of("originCountry", "IS", "destinationCountry", "NZ");
     private static final String CORRELATION = "posttrack-parcel-test";
 
     @Autowired MockMvc mvc;
@@ -61,6 +63,7 @@ class ParcelManagementTest {
     private String otherClient;
     private String operator;
     private final List<UUID> facilities = new ArrayList<>();
+    private final List<UUID> tariffs = new ArrayList<>();
 
     @BeforeEach
     void accounts() {
@@ -77,6 +80,7 @@ class ParcelManagementTest {
                     (SELECT id FROM parcels WHERE client_username IN (?, ?))
                 """, client, otherClient);
         jdbc.update("DELETE FROM parcels WHERE client_username IN (?, ?)", client, otherClient);
+        tariffs.forEach(id -> jdbc.update("DELETE FROM delivery_tariffs WHERE id = ?", id));
         facilities.forEach(id -> jdbc.update("DELETE FROM facilities WHERE id = ?", id));
         jdbc.update("DELETE FROM posttrack_account WHERE username IN (?, ?, ?)", client, otherClient, operator);
     }
@@ -451,6 +455,80 @@ class ParcelManagementTest {
 
     private String customerCode(String username) {
         return jdbc.queryForObject("SELECT customer_code FROM posttrack_account WHERE username = ?", String.class, username);
+    }
+
+    @Test
+    void clientQuotesActiveTariffAndCannotManageOrFinalize() throws Exception {
+        UUID tariff = createTariff("Initial rate", "10.00", "5.00", true);
+        mvc.perform(as(get(TARIFFS), client, "CLIENT")).andExpect(status().isForbidden());
+        mvc.perform(as(get(TARIFFS), operator, "OPERATOR")).andExpect(status().isForbidden());
+        send(post(TARIFFS), client, "CLIENT", tariff("Unauthorized", "1", "0", true, "KZT"))
+                .andExpect(status().isForbidden());
+        send(post(TARIFFS + "/quote"), client, "CLIENT", Map.of("route", DELIVERY_ROUTE, "weightKg", "0.125"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.amount").value("5.00"))
+                .andExpect(jsonPath("$.tariffId").value(tariff.toString()))
+                .andExpect(jsonPath("$.finalizedAt").doesNotExist());
+        String id = create(client, "forbidden-price").get("id").asText();
+        send(put(PARCELS + "/" + id + "/delivery-price"), client, "CLIENT", DELIVERY_ROUTE)
+                .andExpect(status().isForbidden());
+        send(put(TARIFFS + "/" + tariff), "admin-test", "ADMIN", tariff("Inactive", "10", "5", false, "KZT"))
+                .andExpect(status().isOk());
+        send(post(TARIFFS + "/quote"), client, "CLIENT", Map.of("route", DELIVERY_ROUTE, "weightKg", "1"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("no active tariff for route"));
+    }
+
+    @Test
+    void validatesMinimumCurrencyAndExclusiveActiveRoute() throws Exception {
+        send(post(TARIFFS), "admin-test", "ADMIN", tariff("Negative minimum", "10", "-1", true, "KZT"))
+                .andExpect(status().isBadRequest());
+        send(post(TARIFFS), "admin-test", "ADMIN", tariff("Wrong currency", "10", "1", true, "USD"))
+                .andExpect(status().isBadRequest());
+        createTariff("Active", "10.00", "0", true);
+        send(post(TARIFFS), "admin-test", "ADMIN", tariff("Duplicate", "1", "0", true, "KZT"))
+                .andExpect(status().isConflict());
+        UUID inactive = createTariff("Inactive", "2", "0", false);
+        send(put(TARIFFS + "/" + inactive), "admin-test", "ADMIN", tariff("Conflict", "2", "0", true, "KZT"))
+                .andExpect(status().isConflict());
+        send(post(TARIFFS + "/quote"), client, "CLIENT", Map.of("route", DELIVERY_ROUTE, "weightKg", "0.0009"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void finalizedChargeKeepsOriginalSnapshotEvenWhenTariffAndMeasuredWeightChange() throws Exception {
+        UUID tariff = createTariff("Original rate", "10.00", "0", true);
+        String id = create(client, "final-price").get("id").asText();
+        String path = PARCELS + "/" + id;
+        send(put(path + "/delivery-price"), operator, "OPERATOR", DELIVERY_ROUTE).andExpect(status().isConflict());
+        send(put(path + "/details"), operator, "OPERATOR", Map.of("weightKg", "1.001")).andExpect(status().isOk());
+        JsonNode charge = body(send(put(path + "/delivery-price"), operator, "OPERATOR", DELIVERY_ROUTE)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deliveryCharge.amount").value("10.01"))
+                .andExpect(jsonPath("$.deliveryCharge.finalizedAt").isNotEmpty())).get("deliveryCharge");
+        send(put(TARIFFS + "/" + tariff), "admin-test", "ADMIN", tariff("Changed rate", "20", "0", true, "KZT"))
+                .andExpect(status().isOk());
+        send(put(path + "/details"), operator, "OPERATOR", Map.of("weightKg", "2.000")).andExpect(status().isOk());
+        var replay = body(send(put(path + "/delivery-price"), "admin-test", "ADMIN", DELIVERY_ROUTE)
+                .andExpect(status().isOk())).get("deliveryCharge");
+        assertEquals(charge, replay);
+        send(put(path + "/delivery-price"), operator, "OPERATOR",
+                Map.of("originCountry", "IS", "destinationCountry", "KZ")).andExpect(status().isConflict());
+        mvc.perform(as(get(path), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryCharge.amount").value("10.01"))
+                .andExpect(jsonPath("$.deliveryCharge.tariffName").value("Original rate"))
+                .andExpect(jsonPath("$.deliveryCharge.weightKg").value(1.001));
+        mvc.perform(as(get(path), otherClient, "CLIENT")).andExpect(status().isNotFound());
+    }
+
+    private UUID createTariff(String name, String price, String minimum, boolean active) throws Exception {
+        var result = body(send(post(TARIFFS), "admin-test", "ADMIN", tariff(name, price, minimum, active, "KZT"))
+                .andExpect(status().isCreated()));
+        var id = UUID.fromString(result.get("id").asText());
+        tariffs.add(id);
+        return id;
+    }
+
+    private static Map<String, Object> tariff(String name, String price, String minimum, boolean active, String currency) {
+        return Map.of("name", name, "route", DELIVERY_ROUTE, "pricePerKg", price, "minimumCharge", minimum,
+                "currency", currency, "active", active);
     }
 
     private int countEvents(String id) {

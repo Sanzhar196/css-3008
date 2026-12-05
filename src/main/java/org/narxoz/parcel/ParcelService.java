@@ -4,6 +4,8 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.narxoz.facility.FacilityService;
 import org.narxoz.facility.FacilityType;
 import org.narxoz.domain.InvalidTransition;
+import org.narxoz.tariff.DeliveryRoute;
+import org.narxoz.tariff.TariffService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,10 +23,12 @@ import java.util.UUID;
 public class ParcelService {
     private final ParcelRepository parcels;
     private final FacilityService facilities;
+    private final TariffService tariffs;
 
-    public ParcelService(ParcelRepository parcels, FacilityService facilities) {
+    public ParcelService(ParcelRepository parcels, FacilityService facilities, TariffService tariffs) {
         this.parcels = parcels;
         this.facilities = facilities;
+        this.tariffs = tariffs;
     }
 
     @PreAuthorize("hasRole('CLIENT')")
@@ -160,6 +164,24 @@ public class ParcelService {
         facilities.requireActive(details.currentFacilityId(), null);
         facilities.requireActive(details.destinationPickupPointId(), FacilityType.PICKUP_POINT);
         parcel.updateDetails(details);
+        return ParcelResponse.from(parcel);
+    }
+
+    @PreAuthorize("hasAnyRole('OPERATOR', 'ADMIN')")
+    @Transactional
+    public ParcelResponse finalizeDeliveryPrice(UUID id, DeliveryRoute route) {
+        ParcelEntity parcel = parcels.lock(id).orElseThrow(ParcelService::missing);
+        var saved = parcel.getDeliveryCharge();
+        if (saved != null) {
+            if (!saved.matches(route)) {
+                throw new InvalidTransition("delivery price already finalized for another route");
+            }
+            return ParcelResponse.from(parcel);
+        }
+        if (parcel.getStatus() == ParcelStatus.CANCELLED || parcel.getWeightKg() == null) {
+            throw new InvalidTransition("delivery price requires a weighed parcel that has not been cancelled");
+        }
+        parcel.finalizeDeliveryCharge(tariffs.priceForFinalization(route, parcel.getWeightKg()));
         return ParcelResponse.from(parcel);
     }
 

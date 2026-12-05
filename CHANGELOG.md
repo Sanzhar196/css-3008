@@ -1,5 +1,10 @@
 # Changelog
 
+## PostTrack Phase 10 — Unreleased
+
+- Client delivery estimates and ADMIN tariff management for KZT routes.
+- Decimal pricing with minimum charges and immutable finalized snapshots on parcels.
+
 ## PostTrack Phase 9 — Unreleased
 
 - Immutable CLIENT customer codes assigned in PostgreSQL.

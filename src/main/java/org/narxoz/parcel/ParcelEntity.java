@@ -2,10 +2,13 @@ package org.narxoz.parcel;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+
+import org.narxoz.tariff.DeliveryCharge;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -33,6 +36,8 @@ public class ParcelEntity {
     private ParcelStatus status;
     private Instant createdAt;
     private Instant updatedAt;
+    @Embedded
+    private DeliveryCharge deliveryCharge;
 
     protected ParcelEntity() {}
 
@@ -62,6 +67,13 @@ public class ParcelEntity {
         currentFacilityId = facilityId;
         touch();
     }
+
+    void finalizeDeliveryCharge(DeliveryCharge charge) {
+        deliveryCharge = charge;
+        touch();
+    }
+
+    public DeliveryCharge getDeliveryCharge() { return deliveryCharge; }
 
     private void touch() {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);

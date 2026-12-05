@@ -1,6 +1,7 @@
 import { apiMessage, note, setBusy, setupParcelWorkspace } from './parcels.js';
 import { accountPayload, setupAuthForm } from './auth-form.js';
 import { setupWarehouseAddress } from './warehouse.js';
+import { setupTariffs } from './tariffs.js';
 
 const $ = id => document.getElementById(id);
 const operatorsPath = '/api/v1/admin/operators';
@@ -14,6 +15,7 @@ let accessToken;
 let currentRole;
 const parcelWorkspace = setupParcelWorkspace(api);
 const warehouseAddress = setupWarehouseAddress(api);
+const tariffs = setupTariffs(api);
 setupAuthForm($('login'));
 setupAuthForm($('createOperator'));
 
@@ -46,6 +48,7 @@ function displayPage(focus = false) {
     else link.removeAttribute('aria-current');
   }
   $('pageLabel').textContent = active.lastElementChild.textContent;
+  tariffs.visit(view.id);
   if (view.id === 'warehouse-address') void warehouseAddress.load();
   else warehouseAddress.clear();
   collapseMenu();
@@ -108,7 +111,8 @@ $('login').addEventListener('submit', async event => {
     $('avatar').textContent = display.slice(0, 1).toUpperCase();
     $('identityRole').textContent = label;
     $('operatorsLink').hidden = $('facilitiesLink').hidden = $('adminStats').hidden = !admin;
-    $('warehouseAddressLink').hidden = role !== 'ROLE_CLIENT';
+    $('warehouseAddressLink').hidden = $('calculatorLink').hidden = role !== 'ROLE_CLIENT';
+    $('tariffsLink').hidden = !admin;
     parcelWorkspace.start(role);
     if (admin) void loadOperators();
     displayPage(true);
@@ -208,6 +212,7 @@ $('logout').addEventListener('click', () => {
   currentRole = undefined;
   parcelWorkspace.stop();
   warehouseAddress.clear();
+  tariffs.clear();
   $('session').hidden = true;
   $('auth').hidden = false;
   $('operatorList').replaceChildren();

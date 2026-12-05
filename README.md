@@ -217,6 +217,36 @@ Clients can open **Қытайдағы мекенжайым**, copy individual fi
 address, and keep the code attached to the recipient's name on the marketplace
 order. Operators search by code before registering a parcel on the client's behalf.
 
+## Delivery pricing
+
+V10 adds delivery tariffs and a charge snapshot on parcels. Existing parcels
+start with an unset delivery charge. ADMIN can create, edit and deactivate
+tariffs on **Жеткізу тарифтері**. One active tariff is allowed per ordered
+country pair. Inactive tariffs stay available for administration. The migration
+contains no commercial prices.
+
+| Method and route | Access | Purpose |
+| --- | --- | --- |
+| `GET /api/v1/delivery-tariffs` | ADMIN | List active and inactive tariffs. |
+| `POST /api/v1/delivery-tariffs` | ADMIN | Create a tariff using a name, `route`, `pricePerKg`, `minimumCharge`, `currency` and `active`. |
+| `PUT /api/v1/delivery-tariffs/{id}` | ADMIN | Edit a tariff or deactivate it. |
+| `POST /api/v1/delivery-tariffs/quote` | CLIENT, OPERATOR, ADMIN | Estimate `{route, weightKg}` using the active tariff. A missing tariff returns 404. |
+| `PUT /api/v1/parcels/{id}/delivery-price` | OPERATOR, ADMIN | Finalize the charge using a route and the parcel's saved measured weight. |
+
+A route contains two-letter `originCountry` and `destinationCountry` codes.
+The only supported currency is KZT. The rate must be positive and the minimum
+charge non-negative. Rates and minimums allow two decimal places, and weight
+allows three. The price is `max(weightKg × pricePerKg, minimumCharge)`, rounded
+once to two decimal places using `HALF_UP`. API amounts serialize as decimal
+strings to preserve monetary precision.
+
+The client calculator is an estimate. Finalization requires measured weight
+and a parcel that has not been cancelled. The parcel and the selected tariff
+are locked while the amount, tariff ID and name, route, currency, rate, minimum,
+billed weight and timestamp are saved. Repeating finalization with the same
+route returns the saved snapshot. A different route returns a conflict. Later
+tariff or measured weight changes do not recalculate finalized charges.
+
 ## OpenAPI and diagnostics
 
 Open [Swagger UI](http://localhost:8082/swagger-ui.html) or

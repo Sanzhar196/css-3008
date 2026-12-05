@@ -88,3 +88,11 @@ PostTrack API and its Bearer authentication scheme.
 - Verify the unavailable state and the client copy controls. Use synthetic data
   only in isolated verification. Populate the working warehouse from verified details.
 - Verify access by role, operator code lookup and parcel ownership, Maven and Compose.
+
+## Phase 10 — Delivery prices and tariffs
+
+- Administer active and inactive tariffs per route in KZT.
+- Quote from an active tariff and entered weight in the client dashboard.
+- Finalize a weighed parcel's charge with a persistent tariff snapshot.
+- Verify rounding, minimums, authorization, missing tariffs and snapshot
+  stability after tariff edits. Use synthetic tariff values in tests only.

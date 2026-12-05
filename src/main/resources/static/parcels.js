@@ -25,6 +25,10 @@ export function note(id, message, tone = 'info') {
 }
 
 const knownErrors = {
+  'no active tariff for route': 'Бұл маршрут үшін белсенді тариф жоқ.',
+  'an active tariff already exists for route': 'Бұл маршрут үшін белсенді тариф бар.',
+  'delivery price already finalized for another route': 'Жеткізу құны басқа маршрут үшін бекітілген.',
+  'delivery price requires a weighed parcel that has not been cancelled': 'Құнды бекіту үшін жөнелтілімнің салмағы сақталуы және жөнелтілім белсенді болуы керек.',
   'invalid customer code': 'Клиент кодын PT- және 10 сан пішімінде енгізіңіз.',
   'client not found': 'Осы кодпен белсенді клиент табылмады.',
   'warehouse address requires a warehouse': 'Мекенжай деректерін қоймаға ғана қосуға болады.',
@@ -74,6 +78,10 @@ export function setBusy(button, label) {
   };
 }
 
+const kzt = new Intl.NumberFormat('kk-KZ', { style: 'currency', currency: 'KZT',
+  minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const formatKzt = amount => kzt.format(String(amount));
+
 export function setupParcelWorkspace(api) {
   const registration = $('parcelRegister');
   const lookup = $('parcelClientLookup');
@@ -82,6 +90,7 @@ export function setupParcelWorkspace(api) {
   const warehouseFields = $('warehouseFields');
   const warehouseKeys = ['countryCode', 'province', 'postalCode', 'recipient', 'contactPhone'];
   const editor = $('parcelEdit');
+  const finalizePrice = $('finalizePrice');
   const transition = $('parcelTransition');
   const transitionButton = transition.querySelector('button');
   const facilityForm = $('facilityForm');
@@ -263,6 +272,10 @@ export function setupParcelWorkspace(api) {
       pendingTransition = undefined;
       $('parcelDetail').hidden = true;
     }
+    if (detailId !== id) {
+      finalizePrice.reset();
+      note('priceFeedback', '');
+    }
     detailId = id;
     const path = `${parcelsPath}/${id}`;
     const operator = role === 'ROLE_OPERATOR';
@@ -285,6 +298,15 @@ export function setupParcelWorkspace(api) {
       ['Межелі жер', parcel.destination],
       ['Соңғы жаңарту', trackingDate.format(new Date(parcel.updatedAt))],
     ];
+    const charge = parcel.deliveryCharge;
+    fields.push(['Жеткізу құны', charge ? formatKzt(charge.amount) : 'Әлі бекітілмеген']);
+    if (charge) {
+      fields.push(['Бекітілген тариф', charge.tariffName],
+        ['Бағаланған маршрут', `${charge.originCountry} → ${charge.destinationCountry}`],
+        ['Бағаға алынған салмақ', `${charge.weightKg} кг`]);
+    }
+    finalizePrice.hidden = !['ROLE_OPERATOR', 'ROLE_ADMIN'].includes(role)
+      || parcel.weightKg == null || parcel.status === 'CANCELLED' || Boolean(charge);
     if (role !== 'ROLE_CLIENT') {
       fields.push(
         ['Клиент', parcel.clientUsername],
@@ -512,6 +534,23 @@ export function setupParcelWorkspace(api) {
     }
   });
 
+  finalizePrice.addEventListener('submit', async event => {
+    event.preventDefault();
+    const id = detailId;
+    const current = session;
+    const route = Object.fromEntries(new FormData(finalizePrice));
+    const done = setBusy(event.submitter, 'Бекітілуде…');
+    note('priceFeedback', '');
+    try {
+      const updated = await request(`${parcelsPath}/${id}/delivery-price`, payload('PUT', route), 'priceFeedback');
+      if (!updated || session !== current || detailId !== id) return;
+      note('parcelFeedback', 'Жеткізу құны бекітілді.');
+      await loadDetail(id);
+    } finally {
+      done();
+    }
+  });
+
   facilityForm.addEventListener('submit', async event => {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(facilityForm));
@@ -558,6 +597,8 @@ export function setupParcelWorkspace(api) {
     registration.reset();
     clearClientLookup();
     editor.reset();
+    finalizePrice.reset();
+    note('priceFeedback', '');
     transition.reset();
     transitionButton.disabled = false;
     editFacility();

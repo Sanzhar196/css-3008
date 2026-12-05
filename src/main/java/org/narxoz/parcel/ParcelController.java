@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.narxoz.config.AccountCredentials;
 import org.narxoz.config.AccountUsers;
+import org.narxoz.tariff.DeliveryRoute;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -102,6 +103,12 @@ public class ParcelController {
     @Operation(summary = "Update parcel details and facility assignments", description = "Requires OPERATOR.")
     public ParcelResponse updateDetails(@PathVariable UUID id, @Valid @RequestBody ParcelDetails details) {
         return parcels.updateDetails(id, details);
+    }
+
+    @PutMapping("/{id}/delivery-price")
+    @Operation(summary = "Finalize a weighed parcel's delivery charge")
+    public ParcelResponse finalizeDeliveryPrice(@PathVariable UUID id, @Valid @RequestBody DeliveryRoute route) {
+        return parcels.finalizeDeliveryPrice(id, route);
     }
 
     private static ResponseEntity<ParcelResponse> created(ParcelResponse parcel) {

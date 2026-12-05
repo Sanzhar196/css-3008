@@ -9,7 +9,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 
 @SpringBootApplication(scanBasePackages = "org.narxoz")
-@EntityScan(basePackages = "org.narxoz.parcel")
+@EntityScan(basePackages = {"org.narxoz.parcel", "org.narxoz.tariff"})
 @OpenAPIDefinition(info = @Info(title = "PostTrack API",
         description = "Accounts, parcel registration and tracking, and facility management."))
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")

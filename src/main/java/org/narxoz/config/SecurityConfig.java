@@ -31,7 +31,7 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET,
                                     "/actuator/health",
                                     "/", "/index.html", "/register.html", "/registration.js", "/auth-form.js",
-                                    "/app.css", "/app.js", "/parcels.js", "/warehouse.js", "/skyline.png",
+                                    "/app.css", "/app.js", "/parcels.js", "/warehouse.js", "/tariffs.js", "/skyline.png",
                                     "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                             .permitAll()
                             // These exact paths are excluded from Actuator and should resolve to 404.
@@ -40,6 +40,12 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/api/v1/admin/operators").hasRole("ADMIN")
                             .requestMatchers(HttpMethod.POST, "/api/v1/admin/operators").hasRole("ADMIN")
                             .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/operators/*").hasRole("ADMIN")
+                            .requestMatchers(HttpMethod.POST, "/api/v1/delivery-tariffs/quote")
+                            .hasAnyRole("CLIENT", "OPERATOR", "ADMIN")
+                            .requestMatchers(HttpMethod.GET, "/api/v1/delivery-tariffs").hasRole("ADMIN")
+                            .requestMatchers(HttpMethod.POST, "/api/v1/delivery-tariffs").hasRole("ADMIN")
+                            .requestMatchers(HttpMethod.PUT, "/api/v1/delivery-tariffs/*").hasRole("ADMIN")
+                            .requestMatchers(HttpMethod.PUT, "/api/v1/parcels/*/delivery-price").hasAnyRole("OPERATOR", "ADMIN")
                             .requestMatchers(HttpMethod.GET, "/api/v1/me/warehouse-address").hasRole("CLIENT")
                             .requestMatchers(HttpMethod.GET, "/api/v1/clients/by-code/*").hasRole("OPERATOR")
                             .requestMatchers(HttpMethod.POST, "/api/v1/parcels").hasRole("CLIENT")
