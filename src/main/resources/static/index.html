@@ -49,6 +49,7 @@
         <nav id="workspaceNav" aria-label="Негізгі навигация">
           <a href="#overview" data-page="overview"><span class="nav-icon" aria-hidden="true">▦</span> <span>Шолу</span></a>
           <a href="#parcels" data-page="parcels"><span class="nav-icon" aria-hidden="true">◇</span> <span id="parcelsNavLabel">Жөнелтілімдер</span></a>
+          <a id="warehouseAddressLink" href="#warehouse-address" data-page="warehouse-address" hidden><span class="nav-icon" aria-hidden="true">⌖</span> <span>Қытайдағы мекенжайым</span></a>
           <a id="facilitiesLink" href="#facilities" data-page="facilities" hidden><span class="nav-icon" aria-hidden="true">⌂</span> <span>Нысандар</span></a>
           <a id="operatorsLink" href="#operators" data-page="operators" hidden><span class="nav-icon" aria-hidden="true">⊕</span> <span>Операторлар</span></a>
           <a href="#profile" data-page="profile"><span class="nav-icon" aria-hidden="true">◎</span> <span>Профиль</span></a>
@@ -101,9 +102,14 @@
               </div>
               <form id="parcelRegister" class="card" hidden>
                 <h3 id="parcelRegisterHeading">Трек-нөмір қосу</h3>
-                <label id="parcelClientLabel" hidden>Клиенттің электрондық поштасы
-                  <input name="clientEmail" type="email" maxlength="254" autocomplete="off">
-                </label>
+                <fieldset id="parcelClientLookup" class="client-lookup" hidden disabled>
+                  <legend>Клиентті таңдау</legend>
+                  <label>Клиент коды
+                    <input id="operatorClientCode" maxlength="13" placeholder="PT-…" autocomplete="off" autocapitalize="characters">
+                  </label>
+                  <button id="findClient" type="button" class="secondary">Клиентті іздеу</button>
+                  <p id="clientLookupFeedback" class="notice" role="status" hidden></p>
+                </fieldset>
                 <label>Маркетплейс
                   <input name="marketplace" maxlength="64" required placeholder="Мысалы, AliExpress">
                 </label>
@@ -150,6 +156,29 @@
             </section>
           </section>
 
+          <section id="warehouse-address" class="view" data-view tabindex="-1" hidden>
+            <h1>Қытайдағы мекенжайым</h1>
+            <div class="card warehouse-address">
+              <dl id="customerCodeFields" class="address-fields"></dl>
+              <p id="warehouseAddressFeedback" class="notice" role="status" hidden></p>
+              <p id="warehouseUnavailable" class="empty-state" hidden>Қытайдағы қойма мекенжайы әлі орнатылмаған.</p>
+              <div id="warehouseAddressDetails" hidden>
+                <h2>Қойма деректері</h2>
+                <dl id="warehouseAddressFields" class="address-fields"></dl>
+                <button id="copyWarehouseAddress" type="button">Толық мекенжайды көшіру</button>
+              </div>
+              <p id="warehouseCopyFeedback" class="notice" role="status" hidden></p>
+            </div>
+            <div id="warehouseInstructions" class="card warehouse-instructions" hidden>
+              <h2>Маркетплейсте қалай қолдануға болады?</h2>
+              <ol>
+                <li>Жеткізу елі ретінде Қытайды таңдап, провинцияны, қаланы, мекенжайды және пошта индексін енгізіңіз.</li>
+                <li>Алушы өрісіне қойма алушысының атын клиент кодымен бірге көшіріңіз. Кодты өзгертпеңіз.</li>
+                <li>Байланыс үшін қойманың телефон нөмірін енгізіңіз. Тапсырыс жөнелтілген соң трек-нөмірді PostTrack жүйесіне қосыңыз.</li>
+              </ol>
+            </div>
+          </section>
+
           <section id="facilities" class="view" data-view tabindex="-1" hidden>
             <h1>Қоймалар мен алу пункттері</h1>
             <p id="facilityFeedback" class="notice" role="status" hidden></p>
@@ -169,6 +198,17 @@
                 <label>Мекенжай<input name="address" maxlength="250" required></label>
                 <label class="check-field" id="facilityActiveLabel" hidden><input name="active" type="checkbox" checked> Белсенді</label>
               </div>
+              <fieldset id="warehouseFields">
+                <legend>Қойма мекенжайының қосымша деректері</legend>
+                <div class="form-grid">
+                  <label>Ел коды (ISO)<input name="countryCode" maxlength="2" pattern="[A-Za-z]{2}" placeholder="CN"></label>
+                  <label>Провинция<input name="province" maxlength="120"></label>
+                  <label>Пошта индексі<input name="postalCode" maxlength="24"></label>
+                  <label>Алушы<input name="recipient" maxlength="120"></label>
+                  <label>Қойма телефоны<input name="contactPhone" type="tel" maxlength="16" pattern="[+][1-9][0-9]{6,14}" placeholder="+…"></label>
+                </div>
+                <label class="check-field"><input name="defaultChineseWarehouse" type="checkbox"> Қытайдағы әдепкі қойма</label>
+              </fieldset>
               <button type="submit">Нысанды сақтау</button>
               <button type="button" class="secondary" id="cancelFacilityEdit" hidden>Өзгерістен бас тарту</button>
             </form></div>

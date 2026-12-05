@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -93,12 +94,15 @@ public class ParcelRepository {
 
     record AppliedTransition(ParcelStatus status, UUID requestedFacilityId) {}
 
-    Optional<String> activeClientId(String identifier) {
+    Optional<String> activeClientId(String identifier, boolean byCode) {
+        String code = byCode ? identifier : null;
+        String legacy = byCode ? null : identifier.toLowerCase(Locale.ROOT);
         return jdbc.query("""
                 SELECT username FROM posttrack_account
                 WHERE role = 'CLIENT' AND active AND
-                    (username = ? OR (email IS NOT NULL AND lower(email COLLATE "C") = ?))
+                    (username = ? OR (email IS NOT NULL AND lower(email COLLATE "C") = ?) OR customer_code = ?)
+                FOR SHARE
                 """, rows -> rows.next() ? Optional.of(rows.getString("username")) : Optional.empty(),
-                identifier, identifier);
+                legacy, legacy, code);
     }
 }

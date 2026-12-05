@@ -44,13 +44,13 @@ public class FacilityController {
     @Operation(summary = "Create a warehouse or pickup point", description = "Requires ADMIN.")
     @ResponseStatus(HttpStatus.CREATED)
     public FacilityService.Facility create(@Valid @RequestBody CreateFacility body) {
-        return facilities.create(body.code(), body.type(), body.name(), body.city(), body.address());
+        return facilities.create(body.code(), body.type(), body.name(), body.city(), body.address(), body.warehouseAddress());
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Update facility details or availability", description = "Requires ADMIN. The code and type are fixed.")
     public FacilityService.Facility update(@PathVariable UUID id, @Valid @RequestBody UpdateFacility body) {
-        return facilities.update(id, body.name(), body.city(), body.address(), body.active());
+        return facilities.update(id, body.name(), body.city(), body.address(), body.active(), body.warehouseAddress());
     }
 
     public record CreateFacility(
@@ -58,11 +58,13 @@ public class FacilityController {
             @NotNull FacilityType type,
             @NotBlank @Size(max = 120) String name,
             @NotBlank @Size(max = 100) String city,
-            @NotBlank @Size(max = 250) String address) {}
+            @NotBlank @Size(max = 250) String address,
+            @Valid WarehouseAddress warehouseAddress) {}
 
     public record UpdateFacility(
             @NotBlank @Size(max = 120) String name,
             @NotBlank @Size(max = 100) String city,
             @NotBlank @Size(max = 250) String address,
-            @NotNull Boolean active) {}
+            @NotNull Boolean active,
+            @Valid WarehouseAddress warehouseAddress) {}
 }

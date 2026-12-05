@@ -9,11 +9,13 @@ import org.narxoz.config.Application;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
@@ -45,6 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ParcelManagementTest {
     private static final String PARCELS = "/api/v1/parcels";
     private static final String FACILITIES = "/api/v1/facilities";
+    private static final String PERSONAL_ADDRESS = "/api/v1/me/warehouse-address";
+    private static final String CLIENT_LOOKUP = "/api/v1/clients/by-code/";
     private static final String CORRELATION = "posttrack-parcel-test";
 
     @Autowired MockMvc mvc;
@@ -342,6 +346,111 @@ class ParcelManagementTest {
         assertEquals(1, countEvents(id));
         mvc.perform(as(get(PARCELS + "/" + id), client, "CLIENT")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REGISTERED"));
+    }
+
+    @Test
+    void customerCodesAreUniqueImmutableAndAssignedOnlyToClients() {
+        String code = customerCode(client);
+        assertTrue(code.matches("PT-[0-9]{10}"));
+        assertNotEquals(code, customerCode(otherClient));
+        assertNull(customerCode(operator));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+                "UPDATE posttrack_account SET customer_code = ? WHERE username = ?", "PT-9999999999", client));
+        assertEquals(code, customerCode(client));
+        assertEquals("mock-jwt-fixture", jdbc.queryForObject(
+                "SELECT password_hash FROM posttrack_account WHERE username = ?", String.class, client));
+    }
+
+    @Test
+    @Transactional
+    void clientGetsOwnCodeWithOrWithoutDefaultAddressAndWarehouseCanBeReplaced() throws Exception {
+        jdbc.update("UPDATE facilities SET default_chinese_warehouse = FALSE WHERE default_chinese_warehouse");
+        String code = customerCode(client);
+        String otherCode = customerCode(otherClient);
+        mvc.perform(as(get(PERSONAL_ADDRESS), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerCode").value(code)).andExpect(jsonPath("$.address").doesNotExist());
+        JsonNode first = publishWarehouse("WA", "Test recipient");
+        mvc.perform(as(get(PERSONAL_ADDRESS).param("clientCode", otherCode), client, "CLIENT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.customerCode").value(code))
+                .andExpect(jsonPath("$.address.recipient").value("Test recipient (" + code + ")"))
+                .andExpect(jsonPath("$.address.countryCode").value("CN"))
+                .andExpect(jsonPath("$.address.province").value("Test province"))
+                .andExpect(jsonPath("$.address.streetAddress").value("Test street"))
+                .andExpect(jsonPath("$.address.postalCode").value("000001"));
+        mvc.perform(as(get(PERSONAL_ADDRESS), otherClient, "CLIENT"))
+                .andExpect(jsonPath("$.address.recipient").value("Test recipient (" + otherCode + ")"));
+
+        JsonNode second = publishWarehouse("WB", "Second test recipient");
+        assertEquals(Boolean.FALSE, jdbc.queryForObject(
+                "SELECT default_chinese_warehouse FROM facilities WHERE id = ?", Boolean.class,
+                UUID.fromString(first.get("id").asText())));
+        mvc.perform(as(get(PERSONAL_ADDRESS), client, "CLIENT"))
+                .andExpect(jsonPath("$.address.recipient").value("Second test recipient (" + code + ")"));
+        send(put(FACILITIES + "/" + second.get("id").asText()), "admin-test", "ADMIN",
+                Map.of("name", "Warehouse", "city", "Test city", "address", "Test street", "active", false))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.warehouseAddress.defaultChineseWarehouse").value(false));
+        mvc.perform(as(get(PERSONAL_ADDRESS), client, "CLIENT")).andExpect(jsonPath("$.address").doesNotExist());
+    }
+
+    @Test
+    void defaultAddressRequiresWarehouseAndCompleteChineseDetails() throws Exception {
+        Map<String, Object> details = address("Test recipient");
+        send(post(FACILITIES), "admin-test", "ADMIN", Map.of("code", "PT-" + key, "type", "PICKUP_POINT",
+                "name", "Pickup", "city", "Test city", "address", "Test street", "warehouseAddress", details))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+        send(post(FACILITIES), "admin-test", "ADMIN", Map.of("code", "WH-" + key, "type", "WAREHOUSE",
+                "name", "Warehouse", "city", "Test city", "address", "Test street",
+                "warehouseAddress", Map.of("countryCode", "CN", "defaultChineseWarehouse", true)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.correlationId").value(CORRELATION));
+    }
+
+    @Test
+    void operatorFindsActiveClientAndRegistersParcelUsingCustomerCode() throws Exception {
+        String code = customerCode(client);
+        mvc.perform(as(get(CLIENT_LOOKUP + code.toLowerCase(Locale.ROOT)), operator, "OPERATOR"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.customerCode").value(code))
+                .andExpect(jsonPath("$.email").doesNotExist()).andExpect(jsonPath("$.phone").doesNotExist());
+        var payload = Map.of("clientCode", code, "marketplace", "shop", "externalTrackingNumber", external("code"));
+        JsonNode parcel = body(send(post(PARCELS + "/on-behalf"), operator, "OPERATOR", payload)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.clientUsername").value(client)));
+        mvc.perform(as(get(PARCELS + "/" + parcel.get("id").asText()), otherClient, "CLIENT"))
+                .andExpect(status().isNotFound());
+        jdbc.update("UPDATE posttrack_account SET active = FALSE WHERE username = ?", client);
+        mvc.perform(as(get(CLIENT_LOOKUP + code), operator, "OPERATOR")).andExpect(status().isNotFound());
+        send(post(PARCELS + "/on-behalf"), operator, "OPERATOR", payload).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void accessToPersonalAddressLookupAndPublishingIsRoleScoped() throws Exception {
+        String lookup = CLIENT_LOOKUP + customerCode(client);
+        mvc.perform(get(PERSONAL_ADDRESS)).andExpect(status().isUnauthorized());
+        mvc.perform(get(lookup)).andExpect(status().isUnauthorized());
+        mvc.perform(as(get(lookup), client, "CLIENT")).andExpect(status().isForbidden());
+        mvc.perform(as(get(lookup), "admin-test", "ADMIN")).andExpect(status().isForbidden());
+        mvc.perform(as(get(PERSONAL_ADDRESS), operator, "OPERATOR")).andExpect(status().isForbidden());
+        mvc.perform(as(get(PERSONAL_ADDRESS), "admin-test", "ADMIN")).andExpect(status().isForbidden());
+        send(post(FACILITIES), operator, "OPERATOR", Map.of("warehouseAddress", address("Test recipient")))
+                .andExpect(status().isForbidden());
+        send(post(PARCELS + "/on-behalf"), client, "CLIENT", Map.of("clientCode", customerCode(otherClient)))
+                .andExpect(status().isForbidden());
+    }
+
+    private JsonNode publishWarehouse(String prefix, String recipient) throws Exception {
+        var facility = body(send(post(FACILITIES), "admin-test", "ADMIN", Map.of(
+                        "code", prefix + "-" + key, "type", "WAREHOUSE", "name", "Warehouse",
+                        "city", "Test city", "address", "Test street", "warehouseAddress", address(recipient)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.warehouseAddress.defaultChineseWarehouse").value(true)));
+        facilities.add(UUID.fromString(facility.get("id").asText()));
+        return facility;
+    }
+
+    private static Map<String, Object> address(String recipient) {
+        return Map.of("countryCode", "cn", "province", "Test province", "postalCode", "000001",
+                "recipient", recipient, "contactPhone", "+86000000000", "defaultChineseWarehouse", true);
+    }
+
+    private String customerCode(String username) {
+        return jdbc.queryForObject("SELECT customer_code FROM posttrack_account WHERE username = ?", String.class, username);
     }
 
     private int countEvents(String id) {

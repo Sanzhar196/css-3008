@@ -141,7 +141,7 @@ and they follow the same trusted enrollment process.
 | Method and route | Access | Purpose |
 | --- | --- | --- |
 | `POST /api/v1/parcels` | CLIENT | Submit `marketplace` and `externalTrackingNumber` for the signed-in account. |
-| `POST /api/v1/parcels/on-behalf` | OPERATOR | Register for an active client using `clientEmail` or the existing account key `clientUsername`, plus `marketplace` and `externalTrackingNumber`. |
+| `POST /api/v1/parcels/on-behalf` | OPERATOR | Register for an active client using `clientCode`, `clientEmail` or `clientUsername`, plus `marketplace` and `externalTrackingNumber`. Supply exactly one client identifier. |
 | `GET /api/v1/parcels` | CLIENT, OPERATOR, ADMIN | List parcels. Optional `trackingNumber` matches the internal or marketplace number. Clients see only their own rows. |
 | `GET /api/v1/parcels/{id}` | CLIENT, OPERATOR, ADMIN | Read parcel details. A parcel outside a client's scope returns 404. |
 | `GET /api/v1/parcels/{id}/history` | CLIENT, OPERATOR, ADMIN | Read tracking events from oldest to newest. Clients can read only their own parcel history and see no actor usernames. |
@@ -191,6 +191,31 @@ The timeline records the authenticated actor, a server timestamp and the
 facility address at the time of the event. Earlier events with no recorded
 facility display no location. The dashboard uses the API for current status,
 delivery progress and chronological history.
+
+## Personal warehouse address
+
+V8 assigns an immutable `PT-` customer code with ten digits to each CLIENT,
+including accounts created before this feature. The code is unique in PostgreSQL
+and identifies a client for parcel registration. Authentication and ownership
+still use the original account ID.
+
+| Method and route | Access | Purpose |
+| --- | --- | --- |
+| `GET /api/v1/me/warehouse-address` | CLIENT | Read the signed-in client's code and published warehouse address. When no address is published, `address` is null. |
+| `GET /api/v1/clients/by-code/{code}` | OPERATOR | Look up an active client by exact code and view their name and code. |
+
+V9 extends existing facility records. In the ADMIN dashboard, open
+**Қоймалар мен алу пункттері** and create or edit a warehouse using the actual
+recipient, international contact phone, and postal address supplied by the
+warehouse. Use country code `CN`, enter the province, city, street address
+and six-digit postal code, and select **Қытайдағы әдепкі қойма**. Saving another
+default replaces the previous selection. An inactive warehouse is unpublished.
+The facility API accepts these settings in the optional `warehouseAddress`
+object. No warehouse address is seeded by the migration.
+
+Clients can open **Қытайдағы мекенжайым**, copy individual fields or the full
+address, and keep the code attached to the recipient's name on the marketplace
+order. Operators search by code before registering a parcel on the client's behalf.
 
 ## OpenAPI and diagnostics
 

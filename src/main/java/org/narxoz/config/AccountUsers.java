@@ -17,6 +17,7 @@ import java.util.UUID;
 
 @Service
 public class AccountUsers implements UserDetailsService {
+    public static final String CUSTOMER_CODE_PATTERN = "PT-[0-9]{10}";
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
 
@@ -93,6 +94,22 @@ public class AccountUsers implements UserDetailsService {
                 : new Profile(null, null, null, null), accountId);
     }
 
+    @PreAuthorize("hasRole('CLIENT')")
+    public Optional<String> customerCode(String accountId) {
+        return jdbc.query("""
+                SELECT customer_code FROM posttrack_account WHERE username = ? AND role = 'CLIENT' AND active
+                """, rows -> rows.next() ? Optional.of(rows.getString("customer_code")) : Optional.empty(), accountId);
+    }
+
+    @PreAuthorize("hasRole('OPERATOR')")
+    public Optional<ClientMatch> findClientByCode(String code) {
+        return jdbc.query("""
+                SELECT customer_code, first_name, last_name FROM posttrack_account
+                WHERE customer_code = ? AND role = 'CLIENT' AND active
+                """, rows -> rows.next() ? Optional.of(new ClientMatch(rows.getString("customer_code"),
+                rows.getString("first_name"), rows.getString("last_name"))) : Optional.empty(), code);
+    }
+
     boolean acceptsToken(String username, List<String> roles, long version) {
         if (username == null || roles == null || roles.size() != 1) {
             return false;
@@ -122,6 +139,7 @@ public class AccountUsers implements UserDetailsService {
 
     public record Account(String username, String email, String role, boolean active) {}
     public record Profile(String firstName, String lastName, String email, String phone) {}
+    public record ClientMatch(String customerCode, String firstName, String lastName) {}
 
     public static final class AccountPrincipal extends User {
         private final long tokenVersion;

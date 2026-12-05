@@ -81,3 +81,10 @@ PostTrack API and its Bearer authentication scheme.
 - Apply V7 and enroll verified emails on existing accounts through trusted
   PostTrack database administration. See the migration procedure in README.
 - Verify account roles and token invalidation, mobile forms, Maven and Compose.
+
+## Phase 9 — Customer codes and personal warehouse address
+
+- Backfill immutable CLIENT codes with V8 and extend warehouse records with V9.
+- Verify the unavailable state and the client copy controls. Use synthetic data
+  only in isolated verification. Populate the working warehouse from verified details.
+- Verify access by role, operator code lookup and parcel ownership, Maven and Compose.

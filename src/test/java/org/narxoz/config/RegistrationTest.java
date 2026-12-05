@@ -319,7 +319,7 @@ class RegistrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsBytes(Map.of("email", email, "password", password == null ? "wrong" : password)));
         return mvc.perform(request.with(servlet -> {
-            servlet.setRemoteAddr("192.0.2.32");
+            servlet.setRemoteAddr("198.51.100.32");
             return servlet;
         }));
     }

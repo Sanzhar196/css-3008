@@ -25,6 +25,10 @@ export function note(id, message, tone = 'info') {
 }
 
 const knownErrors = {
+  'invalid customer code': 'Клиент кодын PT- және 10 сан пішімінде енгізіңіз.',
+  'client not found': 'Осы кодпен белсенді клиент табылмады.',
+  'warehouse address requires a warehouse': 'Мекенжай деректерін қоймаға ғана қосуға болады.',
+  'default Chinese warehouse needs a complete address': 'Белсенді Қытай қоймасының барлық мекенжай дерегін толтырыңыз. Пошта индексі 6 саннан тұрады.',
   'email is not available': 'Бұл электрондық пошта тіркелген.',
   'invalid credentials': 'Электрондық пошта немесе құпиясөз қате.',
   'password confirmation does not match': 'Құпиясөздер сәйкес келмейді.',
@@ -72,6 +76,11 @@ export function setBusy(button, label) {
 
 export function setupParcelWorkspace(api) {
   const registration = $('parcelRegister');
+  const lookup = $('parcelClientLookup');
+  const clientCodeInput = $('operatorClientCode');
+  const findClient = $('findClient');
+  const warehouseFields = $('warehouseFields');
+  const warehouseKeys = ['countryCode', 'province', 'postalCode', 'recipient', 'contactPhone'];
   const editor = $('parcelEdit');
   const transition = $('parcelTransition');
   const transitionButton = transition.querySelector('button');
@@ -89,6 +98,7 @@ export function setupParcelWorkspace(api) {
   let pendingTransition;
   let visibleParcels = [];
   let appliedTracking = '';
+  let selectedClientCode;
 
   async function request(url, options = {}, feedback = 'parcelFeedback') {
     const current = session;
@@ -315,11 +325,27 @@ export function setupParcelWorkspace(api) {
     for (const name of ['code', 'type']) {
       facilityForm.elements.namedItem(name).disabled = Boolean(facility);
     }
-    if (!facility) return;
+    if (!facility) {
+      updateWarehouseFields();
+      return;
+    }
     for (const name of ['code', 'type', 'name', 'city', 'address']) {
       facilityForm.elements.namedItem(name).value = facility[name];
     }
     facilityForm.elements.active.checked = facility.active;
+    const details = facility.warehouseAddress;
+    for (const name of warehouseKeys) facilityForm.elements.namedItem(name).value = details?.[name] ?? '';
+    facilityForm.elements.defaultChineseWarehouse.checked = Boolean(details?.defaultChineseWarehouse);
+    updateWarehouseFields();
+  }
+
+  function updateWarehouseFields() {
+    const isWarehouse = facilityForm.elements.type.value === 'WAREHOUSE';
+    warehouseFields.disabled = warehouseFields.hidden = !isWarehouse;
+    const publish = facilityForm.elements.defaultChineseWarehouse;
+    publish.disabled = !facilityForm.elements.active.checked;
+    if (publish.disabled) publish.checked = false;
+    for (const name of warehouseKeys) facilityForm.elements.namedItem(name).required = isWarehouse && publish.checked;
   }
 
   async function loadFacilities() {
@@ -337,7 +363,8 @@ export function setupParcelWorkspace(api) {
       const label = document.createElement('span');
       label.className = 'badge';
       label.dataset.status = facility.active ? 'active' : 'inactive';
-      label.textContent = `${facility.type === 'WAREHOUSE' ? 'Қойма' : 'Алу пункті'} · ${facility.active ? 'Белсенді' : 'Белсенді емес'}`;
+      label.textContent = facility.warehouseAddress?.defaultChineseWarehouse ? 'Қытайдағы әдепкі қойма'
+        : `${facility.type === 'WAREHOUSE' ? 'Қойма' : 'Алу пункті'} · ${facility.active ? 'Белсенді' : 'Белсенді емес'}`;
       button.append(label);
       button.addEventListener('click', () => editFacility(facility));
       row.append(button);
@@ -380,16 +407,56 @@ export function setupParcelWorkspace(api) {
     updateSearch('');
   });
 
+  function clearClientLookup() {
+    selectedClientCode = undefined;
+    note('clientLookupFeedback', '');
+  }
+
+  clientCodeInput.addEventListener('input', clearClientLookup);
+  clientCodeInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      findClient.click();
+    }
+  });
+  findClient.addEventListener('click', async () => {
+    const code = clientCodeInput.value.trim().toUpperCase();
+    const currentSession = session;
+    clearClientLookup();
+    if (!/^PT-[0-9]{10}$/.test(code)) {
+      note('clientLookupFeedback', 'Клиент кодын PT- және 10 сан пішімінде енгізіңіз.', 'error');
+      return;
+    }
+    const done = setBusy(findClient, 'Ізделуде…');
+    try {
+      const client = await request(`/api/v1/clients/by-code/${encodeURIComponent(code)}`, {}, 'clientLookupFeedback');
+      if (!client || session !== currentSession || code !== clientCodeInput.value.trim().toUpperCase()) return;
+      selectedClientCode = client.customerCode;
+      const name = [client.firstName, client.lastName].filter(Boolean).join(' ');
+      note('clientLookupFeedback', [name || 'Клиент табылды', client.customerCode].join(' · '));
+    } finally {
+      done();
+    }
+  });
+
   registration.addEventListener('submit', async event => {
     event.preventDefault();
+    const operator = role === 'ROLE_OPERATOR';
+    if (operator && !selectedClientCode) {
+      note('clientLookupFeedback', 'Алдымен клиентті коды бойынша тауып, таңдаңыз.', 'error');
+      clientCodeInput.focus();
+      return;
+    }
     const done = setBusy(event.submitter, 'Тіркелуде…');
     const body = Object.fromEntries(new FormData(registration));
-    const path = role === 'ROLE_OPERATOR' ? parcelsPath + '/on-behalf' : parcelsPath;
+    if (operator) body.clientCode = selectedClientCode;
+    const path = operator ? parcelsPath + '/on-behalf' : parcelsPath;
     note('parcelFeedback', '');
     try {
       const parcel = await request(path, payload('POST', body));
       if (!parcel) return;
       registration.reset();
+      clearClientLookup();
       $('parcelSearch').reset();
       appliedTracking = '';
       $('clearParcelSearch').hidden = true;
@@ -448,6 +515,12 @@ export function setupParcelWorkspace(api) {
   facilityForm.addEventListener('submit', async event => {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(facilityForm));
+    if (!warehouseFields.disabled) {
+      body.warehouseAddress = Object.fromEntries(warehouseKeys.map(name => [name, body[name]]));
+      body.warehouseAddress.defaultChineseWarehouse = facilityForm.elements.defaultChineseWarehouse.checked;
+      for (const name of warehouseKeys) delete body[name];
+      delete body.defaultChineseWarehouse;
+    }
     const path = editingFacility ? `${facilitiesPath}/${editingFacility}` : facilitiesPath;
     if (editingFacility) body.active = facilityForm.elements.active.checked;
     const done = setBusy(event.submitter, 'Сақталуда…');
@@ -461,6 +534,10 @@ export function setupParcelWorkspace(api) {
       done();
     }
   });
+
+  for (const name of ['type', 'defaultChineseWarehouse', 'active']) {
+    facilityForm.elements.namedItem(name).addEventListener('change', updateWarehouseFields);
+  }
 
   $('cancelFacilityEdit').addEventListener('click', () => editFacility());
 
@@ -479,6 +556,7 @@ export function setupParcelWorkspace(api) {
     $('clearParcelSearch').hidden = true;
     $('parcelSearch').reset();
     registration.reset();
+    clearClientLookup();
     editor.reset();
     transition.reset();
     transitionButton.disabled = false;
@@ -508,9 +586,7 @@ export function setupParcelWorkspace(api) {
     $('statTotal').textContent = $('statActive').textContent = $('statDelivered').textContent = '—';
     registration.hidden = !client && !operator;
     $('parcelRegisterHeading').textContent = client ? 'Трек-нөмір қосу' : 'Клиентке жөнелтілім тіркеу';
-    $('parcelClientLabel').hidden = !operator;
-    registration.elements.clientEmail.disabled = !operator;
-    registration.elements.clientEmail.required = operator;
+    lookup.hidden = lookup.disabled = !operator;
     $('statWarehouses').textContent = $('statPickupPoints').textContent = '—';
     note('parcelEmpty', 'Жөнелтілімдер жүктелуде…');
     void loadParcels(true);

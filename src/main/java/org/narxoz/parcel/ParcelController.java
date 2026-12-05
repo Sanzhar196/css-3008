@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.narxoz.config.AccountCredentials;
+import org.narxoz.config.AccountUsers;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -26,7 +27,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @RestController
 @RequestMapping("/api/v1/parcels")
@@ -52,11 +56,12 @@ public class ParcelController {
     @Operation(summary = "Register a parcel for a client", description = "Requires OPERATOR.")
     public ResponseEntity<ParcelResponse> registerForClient(@Valid @RequestBody OperatorRegistration body,
                                                              Authentication auth) {
-        if ((body.clientUsername() == null) == (body.clientEmail() == null)) {
+        List<String> identifiers = Stream.of(body.clientCode(), body.clientEmail(), body.clientUsername())
+                .filter(Objects::nonNull).toList();
+        if (identifiers.size() != 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "provide one client identifier");
         }
-        String client = body.clientEmail() != null ? body.clientEmail() : body.clientUsername();
-        return created(parcels.registerForClient(auth, client, body.marketplace(),
+        return created(parcels.registerForClient(auth, identifiers.getFirst(), body.clientCode() != null, body.marketplace(),
                 body.externalTrackingNumber()));
     }
 
@@ -110,6 +115,7 @@ public class ParcelController {
     public record StatusUpdate(@NotNull ParcelStatus status, UUID facilityId) {}
 
     public record OperatorRegistration(
+            @Pattern(regexp = AccountUsers.CUSTOMER_CODE_PATTERN) String clientCode,
             @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_.-]{2,31}") String clientUsername,
             @Email @Size(max = AccountCredentials.EMAIL_MAX)
             @Pattern(regexp = AccountCredentials.EMAIL_PATTERN) String clientEmail,
@@ -117,6 +123,7 @@ public class ParcelController {
             @NotBlank @Pattern(regexp = TRACKING_PATTERN) String externalTrackingNumber) {
         public OperatorRegistration {
             clientEmail = AccountCredentials.normalizeEmail(clientEmail);
+            clientCode = clientCode == null ? null : clientCode.strip().toUpperCase(Locale.ROOT);
         }
     }
 }

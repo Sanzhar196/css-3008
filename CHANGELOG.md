@@ -1,5 +1,11 @@
 # Changelog
 
+## PostTrack Phase 9 — Unreleased
+
+- Immutable CLIENT customer codes assigned in PostgreSQL.
+- ADMIN-controlled default Chinese warehouse and a client page with copyable address fields.
+- OPERATOR lookup by exact customer code and parcel registration for the selected client.
+
 ## PostTrack Phase 8 — Unreleased
 
 - Email sign-in and account registration with names, Kazakhstan phone numbers and server-assigned roles.

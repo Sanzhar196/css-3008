@@ -219,3 +219,22 @@ dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }
 .password-checks [data-met="true"] { color: var(--green); font-weight: 650; }
 .confirmation-hint { color: #8a221b; }
 .confirmation-hint:empty { display: none; }
+
+.warehouse-address, .warehouse-instructions { max-width: 54rem; }
+.warehouse-address h2 { margin-top: 1rem; }
+.warehouse-instructions { margin-top: 1rem; }
+.warehouse-instructions ol { margin-bottom: 0; padding-inline-start: 1.4rem; }
+.warehouse-instructions li + li { margin-top: .35rem; }
+.address-fields { align-items: center; grid-template-columns: minmax(8rem, 1fr) minmax(0, 3fr); margin: .45rem 0 1rem; }
+.address-fields dt, .address-fields dd { padding-block: .32rem; }
+.address-fields dd { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.address-fields dd span { overflow-wrap: anywhere; }
+.address-fields button { min-height: 36px; font-size: .85rem; }
+#warehouseFields, .client-lookup { min-width: 0; border: 1px solid var(--line); border-radius: .65rem; padding: .65rem; }
+#warehouseFields legend, .client-lookup legend { color: var(--ink); font-size: .9rem; font-weight: 750; }
+#warehouseFields .check-field, .client-lookup button { margin-top: .65rem; }
+@media (max-width: 540px) {
+  .address-fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .address-fields dt { padding-bottom: 0; }
+  .address-fields dd { margin-bottom: .25rem; }
+}
