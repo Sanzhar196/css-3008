@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -40,6 +41,18 @@ public class JwtConfig {
     }
 
     @Bean
+    JwtDecoder accountJwtDecoder(SecretKey jwtKey, JwtProperties props, AccountUsers users) {
+        JwtDecoder decoder = jwtDecoder(jwtKey, props);
+        return token -> {
+            var jwt = decoder.decode(token);
+            if (!(jwt.getClaims().get("ver") instanceof Number version)
+                    || !users.acceptsToken(jwt.getSubject(), jwt.getClaimAsStringList("roles"), version.longValue())) {
+                throw new BadJwtException("Account credentials are no longer valid");
+            }
+            return jwt;
+        };
+    }
+
     JwtDecoder jwtDecoder(SecretKey jwtKey, JwtProperties props) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtKey)
                 .macAlgorithm(MacAlgorithm.HS256)

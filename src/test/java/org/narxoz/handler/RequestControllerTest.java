@@ -81,7 +81,7 @@ class RequestControllerTest {
                         .header(CORRELATION_HEADER, "purchase-201")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"businessKey\":\"PR-19\",\"title\":\"Monitors for room 3\"}")
-                        .with(jwt().authorities(() -> "ROLE_CLERK")))
+                        .with(jwt().authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isCreated())
                 .andExpect(header().string(CORRELATION_HEADER, "purchase-201"))
                 .andExpect(jsonPath("$.businessKey").value("PR-19"))
@@ -100,7 +100,7 @@ class RequestControllerTest {
         when(service.require(any(RequestId.class))).thenReturn(
                 new RequestView(new RequestId(id.toString()), "PR-19", RequestStatus.DRAFT, "Monitors"));
 
-        mvc.perform(get(BASE + "/" + id).with(jwt().authorities(() -> "ROLE_CLERK")))
+        mvc.perform(get(BASE + "/" + id).with(jwt().authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.toString()))
                 .andExpect(jsonPath("$.title").value("Monitors"));
@@ -111,7 +111,7 @@ class RequestControllerTest {
         mvc.perform(post(BASE)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"businessKey\":\"PR-19\",\"title\":\"\"}")
-                        .with(jwt().authorities(() -> "ROLE_CLERK")))
+                        .with(jwt().authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION"))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("title")));
@@ -123,7 +123,7 @@ class RequestControllerTest {
     void missingRequestIs404() throws Exception {
         when(service.require(any(RequestId.class))).thenThrow(new MissingRequest("x"));
 
-        mvc.perform(get(BASE + "/" + UUID.randomUUID()).with(jwt().authorities(() -> "ROLE_CLERK")))
+        mvc.perform(get(BASE + "/" + UUID.randomUUID()).with(jwt().authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
@@ -136,7 +136,7 @@ class RequestControllerTest {
         mvc.perform(post(BASE)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"businessKey\":\"PR-19\",\"title\":\"Again\"}")
-                        .with(jwt().authorities(() -> "ROLE_CLERK")))
+                        .with(jwt().authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE"))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("PR-19")));
@@ -144,7 +144,7 @@ class RequestControllerTest {
 
     @Test
     void businessKeyInThePathIs400IdMustBeUuid() throws Exception {
-        mvc.perform(get(BASE + "/PR-19").with(jwt().authorities(() -> "ROLE_CLERK")))
+        mvc.perform(get(BASE + "/PR-19").with(jwt().authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION"))
                 .andExpect(jsonPath("$.message").value("id must be a UUID"));
@@ -156,7 +156,7 @@ class RequestControllerTest {
                         .header(CORRELATION_HEADER, "purchase-400")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"businessKey\":\"PR-19\",\"title\":\"\"}")
-                        .with(jwt().authorities(() -> "ROLE_CLERK")))
+                        .with(jwt().authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isBadRequest())
                 .andExpect(header().string(CORRELATION_HEADER, "purchase-400"))
                 .andExpect(jsonPath("$.correlationId").value("purchase-400"));
@@ -167,7 +167,7 @@ class RequestControllerTest {
     void replacesInvalidCorrelationIdInHeaderAndBody(String invalidId) throws Exception {
         var response = mvc.perform(get(BASE + "/invalid-id")
                         .header(CORRELATION_HEADER, invalidId)
-                        .with(jwt().authorities(() -> "ROLE_CLERK")))
+                        .with(jwt().authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isBadRequest())
                 .andReturn().getResponse();
 
@@ -198,15 +198,16 @@ class RequestControllerTest {
     }
 
     @Test
-    void registrationStaysClosedInTheLabProfile() throws Exception {
-        mvc.perform(post("/api/v1/auth/register")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/register.html")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/v1/auth/register").with(jwt().authorities(() -> "ROLE_MANAGER")))
+    void clientCannotReachLegacyPurchaseRequests() throws Exception {
+        mvc.perform(get(BASE + "/" + UUID.randomUUID()).with(jwt().authorities(() -> "ROLE_CLIENT")))
                 .andExpect(status().isForbidden());
+        mvc.perform(post(BASE).with(jwt().authorities(() -> "ROLE_CLIENT")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ROLE_CLERK", "ROLE_MANAGER"})
+    @ValueSource(strings = {"ROLE_OPERATOR", "ROLE_ADMIN"})
     void authenticatedUnknownApiRouteIs403(String role) throws Exception {
         mvc.perform(get("/api/v1/unknown")
                         .with(jwt().authorities(() -> role))
@@ -232,7 +233,7 @@ class RequestControllerTest {
     @ValueSource(strings = {"GET", "DELETE", "OPTIONS"})
     void unsupportedResourceMethodIs403(String method) throws Exception {
         mvc.perform(request(HttpMethod.valueOf(method), BASE)
-                        .with(jwt().authorities(() -> "ROLE_MANAGER")))
+                        .with(jwt().authorities(() -> "ROLE_ADMIN")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         verifyNoInteractions(service);
@@ -253,35 +254,35 @@ class RequestControllerTest {
     }
 
     @Test
-    void clerkCannotApproveAndManagerCan() throws Exception {
+    void operatorCannotApproveAndAdminCan() throws Exception {
         UUID id = UUID.randomUUID();
         mvc.perform(post(BASE + "/" + id + "/approve")
                         .header(CORRELATION_HEADER, "purchase-403")
-                        .with(jwt().authorities(() -> "ROLE_CLERK")))
+                        .with(jwt().authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isForbidden())
                 .andExpect(header().string(CORRELATION_HEADER, "purchase-403"))
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.correlationId").value("purchase-403"));
         verifyNoInteractions(service);
 
-        when(service.approve(any(RequestId.class), eq("manager"))).thenReturn(
+        when(service.approve(any(RequestId.class), eq("admin"))).thenReturn(
                 new RequestView(new RequestId(id.toString()), "PR-19", RequestStatus.APPROVED, "Monitor"));
         mvc.perform(post(BASE + "/" + id + "/approve")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"actor\":\"ignored\",\"role\":\"CLERK\"}")
-                        .with(jwt().jwt(token -> token.subject("manager")).authorities(() -> "ROLE_MANAGER")))
+                        .content("{\"actor\":\"ignored\",\"role\":\"OPERATOR\"}")
+                        .with(jwt().jwt(token -> token.subject("admin")).authorities(() -> "ROLE_ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
-        verify(service).approve(new RequestId(id.toString()), "manager");
+        verify(service).approve(new RequestId(id.toString()), "admin");
     }
 
     @Test
     void meReturnsUsernameAndAuthoritiesFromJwt() throws Exception {
-        mvc.perform(get("/api/me").with(jwt().jwt(token -> token.subject("clerk"))
-                        .authorities(() -> "ROLE_CLERK")))
+        mvc.perform(get("/api/me").with(jwt().jwt(token -> token.subject("operator"))
+                        .authorities(() -> "ROLE_OPERATOR")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value("clerk"))
-                .andExpect(jsonPath("$.authorities[0]").value("ROLE_CLERK"));
+                .andExpect(jsonPath("$.username").value("operator"))
+                .andExpect(jsonPath("$.authorities[0]").value("ROLE_OPERATOR"));
     }
 
 }

@@ -52,7 +52,7 @@ public class RequestService {
         return requests.find(id).orElseThrow(() -> new MissingRequest(id.value()));
     }
 
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public RequestView approve(RequestId id, String actor) {
         RequestView current = requests.findForUpdate(id).orElseThrow(() -> new MissingRequest(id.value()));

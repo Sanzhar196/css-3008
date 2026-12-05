@@ -1,7 +1,9 @@
-# Purchase Requests
+# PostTrack
 
 ## Product
-We build a purchase request tracker. People track a purchase request (`RequestId`) as it moves through statuses.
+PostTrack provides account registration, parcel registration, owner-scoped tracking
+search and facility management. The existing purchase request workflow remains
+available to staff during the transition.
 
 ## Core item
 `RequestId` is the unique identifier of one purchase request. It must not be null or blank.
@@ -54,67 +56,88 @@ A duplicate business key becomes the domain error `DuplicateRequest` (unchecked,
 
 ## Run and test
 
-    docker compose up -d
-    mvn -q verify
-    mvn spring-boot:run
+Use the isolated database and startup commands in [TASKS.md](TASKS.md). Start
+the application with the default `dev` profile. The sign-in page is at
+[localhost:8082](http://localhost:8082/), and public client signup is at
+[localhost:8082/register.html](http://localhost:8082/register.html).
 
-## Security rules (Lab 5)
+Set a locally generated `POSTTRACK_JWT_SECRET` of at least 32 characters
+before starting the app. Maven tests use `POSTTRACK_TEST_JWT_SECRET` and
+the separate `posttrack_test` database. The token issuer is `posttrack`.
+The browser keeps access tokens in memory.
 
-Roles: `CLERK` (junior) and `MANAGER` (senior). The locked action is `approve` (DRAFT to APPROVED).
+## Accounts and access
 
-| Action | CLERK | MANAGER | No token |
-| --- | --- | --- | --- |
-| `POST /api/v1/auth/login` | anyone | anyone | allowed |
-| Create and read a purchase request | yes | yes | 401 |
-| `POST /api/v1/purchase-requests/{id}/approve` | 403 | yes | 401 |
-| `GET /api/me` | yes | yes | 401 |
-| `GET /actuator/health` | anyone | anyone | allowed |
-| `GET /actuator/env`, `/actuator/metrics`, `/actuator/heapdump` | 404 | 404 | 404 |
-| `GET /` and its HTML, CSS, and JavaScript assets | anyone | anyone | allowed |
-| springdoc UI and `/v3/api-docs/**` | anyone | anyone | allowed |
-| Anything else | 403 | 403 | 401 |
+| Route | Permission |
+| --- | --- |
+| `POST /api/v1/auth/register` | Public. Creates a CLIENT regardless of any role sent in the JSON. |
+| `POST /api/v1/auth/login` | Public. Returns a 15-minute HS256 bearer token for an active account. |
+| `GET /api/me` | CLIENT, OPERATOR or ADMIN |
+| `GET /api/v1/admin/operators` | ADMIN lists operator accounts. |
+| `POST /api/v1/admin/operators` | ADMIN creates an OPERATOR using username and password. |
+| `PATCH /api/v1/admin/operators/{username}` | ADMIN enables or disables an OPERATOR using `{"active": false}` or `{"active": true}`. |
+| Legacy purchase request create and read | OPERATOR or ADMIN |
+| Legacy purchase request approve | ADMIN |
+| Health, sign-in, registration and springdoc | Public |
 
-Dev users (profile `dev` only): `clerk` / `clerk-dev` and `manager` / `manager-dev`.
+Register with a unique username of 3–32 ASCII letters, digits, dots,
+underscores or hyphens, starting with a letter or digit. Usernames are
+case-insensitive. A password needs at least eight characters and at most
+72 UTF-8 bytes. PostgreSQL stores a BCrypt hash. Duplicates return 409 and
+invalid input returns 400. Protected routes return 401 for invalid or missing
+credentials and 403 for authenticated accounts without access.
 
-Login returns a 15-minute HS256 Bearer token from `POST /api/v1/auth/login`.
-`GET /api/me` reports the authenticated username and authorities. The browser
-page is served by Spring Boot at `http://localhost:8080/`; it keeps the token
-in memory only. Use the dev credentials above for local review.
+For the first ADMIN, supply both `POSTTRACK_ADMIN_USERNAME` and
+`POSTTRACK_ADMIN_PASSWORD` before starting the app. The password needs at
+least 16 characters and at most 72 UTF-8 bytes. Bootstrap is local configuration
+only. It creates one ADMIN if the database has none and never updates an
+existing account. If the chosen username belongs to a client, use an unused
+username. Once the administrator can sign in, remove both bootstrap variables
+from the local environment. Existing credentials remain in PostgreSQL.
 
-The approve endpoint is `POST /api/v1/purchase-requests/{id}/approve`. A
-`MANAGER` can move an existing request from `DRAFT` to `APPROVED` after the
-required budget check succeeds. The application logs the authenticated username
-for a successful transition. A `CLERK` receives 403 and the row stays unchanged.
+Flyway `V2__create_posttrack_account.sql` adds `posttrack_account` and copies
+any existing legacy registration accounts as CLIENT, retaining their BCrypt
+hashes. Account changes stay in the new table. Disabling an operator invalidates
+outstanding tokens. Re-enabling the operator requires signing in again.
 
-An unknown route or unsupported API method returns `403 FORBIDDEN` for a
-signed-in user and `401 UNAUTHENTICATED` without a token. Reading a missing
-purchase request at a valid UUID still returns `404 NOT_FOUND`.
+## Parcel Management
 
-## Optional registration demo
+| Method and route | Access | Purpose |
+| --- | --- | --- |
+| `POST /api/v1/parcels` | CLIENT | Submit `marketplace` and `externalTrackingNumber` for the signed-in account. |
+| `POST /api/v1/parcels/on-behalf` | OPERATOR | Register for an active client using `clientUsername`, `marketplace` and `externalTrackingNumber`. |
+| `GET /api/v1/parcels` | CLIENT, OPERATOR, ADMIN | List parcels. Optional `trackingNumber` matches the internal or marketplace number. Clients see only their own rows. |
+| `GET /api/v1/parcels/{id}` | CLIENT, OPERATOR, ADMIN | Read parcel details. A parcel outside a client's scope returns 404. |
+| `PUT /api/v1/parcels/{id}/details` | OPERATOR | Replace product, weight in kg, cities or locations, current facility and destination pickup point. Use null for an unassigned value. |
+| `GET /api/v1/facilities` | OPERATOR, ADMIN | List facilities. Operators see active facilities; admins also see inactive ones. |
+| `POST /api/v1/facilities` | ADMIN | Create a warehouse or pickup point. |
+| `PUT /api/v1/facilities/{id}` | ADMIN | Update the name, city, address or active state. Code and type remain fixed. |
 
-Use this command in place of the regular Lab 5 launch command when you want
-registration. It runs login, registration, and the purchase-request API in
-one process on port 8080.
+Registration starts at `REGISTERED` with a server-generated PostTrack number.
+Marketplace and external number form a case-insensitive unique pair across
+accounts. A duplicate returns `409 DUPLICATE`. The parcel and its initial event
+commit in the same transaction. Weight can be absent until measured. Assignments
+require active facilities, and the destination facility must be a pickup point.
+Legacy approvals still use the budget check described below.
 
-```sh
-mvn spring-boot:run -Dspring-boot.run.profiles=dev,registration \
-  '-Dspring-boot.run.arguments=--server.address=127.0.0.1 --server.port=8080'
-```
+The client dashboard derives counts and details from the parcel API. Operators
+register on behalf of clients and assign details. Admins can read all parcels,
+manage facilities, and continue managing operators.
 
-Open the [login page](http://localhost:8080/) or the
-[registration page](http://localhost:8080/register.html).
+### Status transition policy
 
-In this mode, `POST /api/v1/auth/register` accepts `username` and `password`.
-It returns `201` with the username and role, `400` for invalid input, or
-`409` for an unavailable username. Usernames are case insensitive. The
-password must contain at least eight characters and fit in 72 UTF-8 bytes.
-Each new account is a `CLERK` and can sign in through the existing page.
+| From | Allowed next status |
+| --- | --- |
+| REGISTERED | AT_WAREHOUSE, CANCELLED |
+| AT_WAREHOUSE | IN_TRANSIT, CANCELLED |
+| IN_TRANSIT | CUSTOMS, AT_DESTINATION |
+| CUSTOMS | IN_TRANSIT, AT_DESTINATION |
+| AT_DESTINATION | READY_FOR_PICKUP |
+| READY_FOR_PICKUP | DELIVERED |
+| DELIVERED, CANCELLED | Terminal |
 
-Registered accounts and their BCrypt password hashes are stored in PostgreSQL
-in `registration.account`. You can sign in after a restart using the same
-database and profiles. The registration schema has its own Flyway history. The
-default `dev` profile follows the Lab 5 login-only workflow and does not create
-or read accounts in this schema. Production also keeps registration disabled.
+Phase 3 records the initial event and exposes the current status. Operational
+status update endpoints and the full tracking timeline are Phase 4 work.
 
 ## Downstream
 
@@ -144,53 +167,13 @@ log for request `purchase-4421` contains `correlationId=purchase-4421` and
 metrics. Actuator exposes only `health` and `info`. The `metrics`, `env`,
 and `heapdump` routes return `404`.
 
-## Local Docker verification
+## Running the backend image
 
-With Docker running, start the existing PostgreSQL service and build the image.
-Stop any development process that is using port 8080 before running the
-container. Supply `CSS_DB_PASSWORD` and a local `CSS_JWT_SECRET` of at least
-32 characters through your shell environment. The database remains on the host.
+The existing Dockerfile builds the application. The `prod` profile reads
+`POSTTRACK_DB_URL`, `POSTTRACK_DB_USER`, `POSTTRACK_DB_PASSWORD`,
+`POSTTRACK_JWT_SECRET`, and `APP_DOWNSTREAM_BASEURL` from the runtime
+environment. For the local Compose database on Docker Desktop, use
+`jdbc:postgresql://host.docker.internal:5434/posttrack` as the JDBC URL.
+Public health stays at `/actuator/health`.
 
-```sh
-docker compose up -d db
-docker build -t purchase-requests:local .
-docker run --rm --name purchase-requests -p 127.0.0.1:8080:8080 \
-  -e SPRING_PROFILES_ACTIVE=prod \
-  -e CSS_DB_URL=jdbc:postgresql://host.docker.internal:5432/css \
-  -e CSS_DB_USER=css -e CSS_DB_PASSWORD -e CSS_JWT_SECRET \
-  -e APP_DOWNSTREAM_BASEURL=http://host.docker.internal:9090 \
-  purchase-requests:local
-```
-
-In another terminal, verify the HTTP responses and process UID.
-
-```sh
-curl -i http://localhost:8080/actuator/health
-for endpoint in env metrics heapdump; do
-  curl -sS -o /dev/null -w "%{http_code} /actuator/$endpoint\n" \
-    "http://localhost:8080/actuator/$endpoint"
-done
-docker exec purchase-requests id -u
-```
-
-Expected results are `200 {"status":"UP"}` for health, `404` for the other
-three paths, and UID `10001`. The image contains the Java 21 JRE and one
-application JAR. The local Maven run still loads `application-dev.yaml`.
-
-## Lab 6 PR checklist
-
-Suggested PR title: `<Story ID> Lab 6: budget checks, Docker, and CI`.
-
-- [x] Same product and repository. The Downstream section explains the required budget check and status after a failure.
-- [x] `RestClient` uses the configured connect and read timeout. Development stays at `2s`.
-- [x] Timeout, `429`, and `5xx` map to `503`. Other `4xx` map to `422`. Both exceptions are in `domain` and the row stays unchanged.
-- [x] Real socket timeout at `200ms`. Fast `503` and `400` each produce one POST. Repeat approval skips the client.
-- [x] The correlation filter precedes security. The header, error body, outbound call, and log share one ID.
-- [x] Logs contain `correlationId` and omit the request title, personal data, password, and token on the downstream failure path.
-- [x] Only health and info are exposed by Actuator. Local health is `200`; metrics, env, and heapdump are `404`.
-- [x] Multi-stage Docker image uses Java 21 JRE, one JAR, and non-root user `app`. Docker ignores local build output and environment files.
-- [x] Server port comes from `PORT` with default 8080. The local container uses PostgreSQL through `host.docker.internal`.
-- [x] GitHub Actions verifies pushes and PRs using PostgreSQL 16 and Temurin 21.
-- [x] [GitHub Actions verify passed](https://github.com/Sanzhar196/css-3008/actions/runs/46560908651) for `d94f9b8` with 70 tests and no failures, errors, or skips.
-- [x] Rating 2 and freeze policy documented. Existing API and schema retained.
-- [x] Local Maven verification passed, including rollback checks and the Lab 4 response codes. No tracked `target/`.
+The university snapshot and its CI evidence are preserved at [5b9f001](https://github.com/Sanzhar196/css-3008/commit/5b9f001).

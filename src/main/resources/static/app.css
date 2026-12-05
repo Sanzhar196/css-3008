@@ -108,7 +108,7 @@ label {
   font-weight: 650;
 }
 
-input {
+input, select {
   display: block;
   width: 100%;
   min-height: 46px;
@@ -169,7 +169,7 @@ button.secondary:hover:not(:disabled) {
   background: #413c78;
 }
 
-:where(a, button, input, summary):focus-visible {
+:where(a, button, input, select, summary):focus-visible {
   outline: 2px solid #ffb99f;
   outline-offset: 3px;
 }
@@ -245,5 +245,83 @@ pre {
 
   .topbar {
     min-height: 54px;
+  }
+}
+.account-nav a {
+  display: inline-block;
+  margin-right: 1rem;
+  color: var(--accent);
+}
+
+#operatorList {
+  padding-left: 1.5rem;
+}
+
+#operatorList button {
+  margin: 0.25rem 0.75rem;
+}
+
+main.workspace {
+  align-content: start;
+  width: min(100% - 32px, 960px);
+}
+
+.account-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.account-nav button { margin: 0 0 0 auto; }
+
+.parcel-stats, .form-grid, .parcel-workspace {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.parcel-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 1.5rem;
+}
+
+.parcel-stats div, .detail-panel {
+  padding: clamp(10px, 3vw, 18px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--field);
+}
+
+.parcel-stats strong, .parcel-stats span { display: block; }
+.parcel-stats strong { font-size: 1.5rem; }
+.parcel-stats span, .parcel-item span { color: var(--muted); font-size: 0.8rem; }
+.form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.parcel-workspace > * { min-width: 0; }
+.plain-list { list-style: none; padding: 0; }
+.plain-list li + li { margin-top: 0.5rem; }
+
+.parcel-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  width: 100%;
+  margin: 0;
+}
+
+.parcel-item span { flex: none; }
+.detail-panel dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 1rem; }
+.detail-panel dt { color: var(--muted); }
+.detail-panel dd { margin: 0; overflow-wrap: anywhere; }
+.check-field { display: flex; align-items: center; gap: 0.5rem; }
+.check-field input { width: auto; min-height: 0; margin: 0; }
+
+@media (min-width: 680px) {
+  .parcel-workspace:has(#parcelRegister:not([hidden])) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 1.75rem;
   }
 }

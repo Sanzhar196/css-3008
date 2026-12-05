@@ -42,11 +42,12 @@ management:
 
 info:
   app:
-    name: Purchase Requests
+    name: PostTrack
 
 app:
   downstream:
     timeout: 2s
   jwt:
-    issuer: purchase-requests
+    issuer: posttrack
+    secret: ${POSTTRACK_JWT_SECRET}
     ttl: 15m

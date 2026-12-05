@@ -91,10 +91,10 @@ class ApprovalDownstreamTest {
 
     @Test
     void successfulApprovalCommitsAndRepeatDoesNotPostAgain() throws Exception {
-        approveAsManager().andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        approveAsAdmin().andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
         assertEquals(RequestStatus.APPROVED, service.require(id).status());
 
-        approveAsManager().andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        approveAsAdmin().andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
 
         assertBudgetPost();
         var timer = meters.find("http.client.requests").tags("method", "POST", "uri", "/budget/check").timer();
@@ -128,7 +128,7 @@ class ApprovalDownstreamTest {
 
     private void assertFailureKeepsDraft(int expected, String code, String message, CapturedOutput output)
             throws Exception {
-        approveAsManager()
+        approveAsAdmin()
                 .andExpect(status().is(expected))
                 .andExpect(jsonPath("$.code").value(code))
                 .andExpect(jsonPath("$.message").value(message))
@@ -140,10 +140,10 @@ class ApprovalDownstreamTest {
                 && line.endsWith(message) && !line.contains("Budget test request") && !line.contains("Bearer")));
     }
 
-    private ResultActions approveAsManager() throws Exception {
+    private ResultActions approveAsAdmin() throws Exception {
         return mvc.perform(post("/api/v1/purchase-requests/{id}/approve", id.value())
                         .header(CORRELATION_HEADER, CORRELATION_ID)
-                        .with(jwt().jwt(token -> token.subject("manager")).authorities(() -> "ROLE_MANAGER")))
+                        .with(jwt().jwt(token -> token.subject("admin")).authorities(() -> "ROLE_ADMIN")))
                 .andExpect(header().string(CORRELATION_HEADER, CORRELATION_ID));
     }
 

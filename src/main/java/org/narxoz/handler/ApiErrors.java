@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class ApiErrors {
@@ -72,6 +73,18 @@ public class ApiErrors {
     ResponseEntity<ApiError> unsupported() {
         return ResponseEntity.status(415)
                 .body(new ApiError("UNSUPPORTED", "unsupported content type", Correlation.current()));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ApiError> resourceError(ResponseStatusException ex) {
+        String code = switch (ex.getStatusCode().value()) {
+            case 400 -> "VALIDATION";
+            case 404 -> "NOT_FOUND";
+            case 409 -> "DUPLICATE";
+            default -> "REQUEST_FAILED";
+        };
+        return ResponseEntity.status(ex.getStatusCode())
+                .body(new ApiError(code, ex.getReason(), Correlation.current()));
     }
 
     @ExceptionHandler(DownstreamUnavailable.class)

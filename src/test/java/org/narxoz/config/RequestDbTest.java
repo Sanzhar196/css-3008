@@ -67,47 +67,47 @@ class RequestDbTest {
     }
 
     @Test
-    @WithMockUser(username = "manager", roles = "MANAGER")
-    void managerApprovalPersistsStatus() {
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void adminApprovalPersistsStatus() {
         RequestId id = RequestId.newId();
         String key = testBusinessKey("PR-APPROVE");
         service.register(id, key, "Laptops");
 
-        RequestView approved = service.approve(id, "manager");
+        RequestView approved = service.approve(id, "admin");
         assertEquals(RequestStatus.APPROVED, approved.status());
         assertEquals(approved, service.require(id));
-        assertEquals(approved, service.approve(id, "manager"));
+        assertEquals(approved, service.approve(id, "admin"));
         verify(budgetCheck).check(id, key);
         verifyNoMoreInteractions(budgetCheck);
     }
 
     @Test
-    @WithMockUser(username = "clerk", roles = "CLERK")
-    void clerkCannotCallApprovalServiceOrChangeStatus() {
+    @WithMockUser(username = "operator", roles = "OPERATOR")
+    void operatorCannotCallApprovalServiceOrChangeStatus() {
         RequestId id = RequestId.newId();
-        service.register(id, testBusinessKey("PR-CLERK"), "Laptops");
+        service.register(id, testBusinessKey("PR-OPERATOR"), "Laptops");
 
-        assertThrows(AccessDeniedException.class, () -> service.approve(id, "clerk"));
+        assertThrows(AccessDeniedException.class, () -> service.approve(id, "operator"));
         assertEquals(RequestStatus.DRAFT, service.require(id).status());
         verifyNoInteractions(budgetCheck);
     }
 
     @Test
-    @WithMockUser(username = "manager", roles = "MANAGER")
+    @WithMockUser(username = "admin", roles = "ADMIN")
     void missingAndRejectedRequestsNeverCheckBudget() {
         RequestId id = RequestId.newId();
-        assertThrows(MissingRequest.class, () -> service.approve(id, "manager"));
+        assertThrows(MissingRequest.class, () -> service.approve(id, "admin"));
 
         String key = testBusinessKey("PR-REJECTED");
         service.register(id, key, "Laptops");
         jdbc.update("UPDATE purchase_request SET status = ? WHERE business_key = ?", "REJECTED", key);
-        assertThrows(InvalidTransition.class, () -> service.approve(id, "manager"));
+        assertThrows(InvalidTransition.class, () -> service.approve(id, "admin"));
         assertEquals(RequestStatus.REJECTED, service.require(id).status());
         verifyNoInteractions(budgetCheck);
     }
 
     @Test
-    @WithMockUser(username = "manager", roles = "MANAGER")
+    @WithMockUser(username = "admin", roles = "ADMIN")
     void concurrentApprovalAllowsOnlyOneTransition() throws Exception {
         RequestId id = RequestId.newId();
         String key = testBusinessKey("PR-CONCURRENT");
@@ -119,7 +119,7 @@ class RequestDbTest {
             assertTrue(releaseBudgetCheck.await(5, TimeUnit.SECONDS), "Budget check was not released");
             return null;
         }).when(budgetCheck).check(id, key);
-        Callable<RequestView> approval = () -> service.approve(id, "manager");
+        Callable<RequestView> approval = () -> service.approve(id, "admin");
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(new DelegatingSecurityContextCallable<>(approval));

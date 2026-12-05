@@ -3,18 +3,17 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Purchase Requests · Sign in</title>
+    <title>PostTrack · Sign in</title>
     <link rel="stylesheet" href="/app.css">
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Request desk</a>
+      <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>PostTrack</a>
     </header>
     <main>
       <section class="card">
         <form id="login">
           <h1>Sign in</h1>
-          <p>Review and approve purchase requests.</p>
           <label>
             Username
             <input id="username" required autocomplete="username">
@@ -24,21 +23,106 @@
             <input id="password" type="password" required autocomplete="current-password">
           </label>
           <button type="submit">Sign in</button>
-          <p class="switch" id="registerLink" hidden>New here? <a href="/register.html">Create account →</a></p>
-          <details>
-            <summary>Development accounts</summary>
-            <p>CLERK · junior<br><code>clerk / clerk-dev</code></p>
-            <p>MANAGER · senior<br><code>manager / manager-dev</code></p>
-          </details>
+          <p class="switch">New here? <a href="/register.html">Create client account →</a></p>
         </form>
 
         <div id="session" hidden>
-          <h1>Signed in</h1>
-          <p id="identity"></p>
-          <button id="logout" class="secondary">Log out</button>
+          <h1 id="welcome">Welcome</h1>
+          <nav class="account-nav" aria-label="Workspace">
+            <a href="#parcels">Parcels</a>
+            <a id="facilitiesLink" href="#facilities" hidden>Facilities</a>
+            <a id="operatorsLink" href="#operators" hidden>Manage operators</a>
+            <a id="requestsLink" href="#requests" hidden>Purchase requests</a>
+            <a href="#profile">Profile</a>
+            <button type="button" id="logout" class="secondary">Log out</button>
+          </nav>
 
-          <div class="actions">
-            <h3>Allowed call: create request</h3>
+          <section id="parcelStats" class="parcel-stats" aria-label="Parcel statistics" hidden>
+            <div><strong id="statTotal">—</strong><span>Total</span></div>
+            <div><strong id="statActive">—</strong><span>Active</span></div>
+            <div><strong id="statDelivered">—</strong><span>Delivered</span></div>
+          </section>
+
+          <section id="parcels" class="actions">
+            <h2 id="parcelHeading">My Parcels</h2>
+            <p id="parcelFeedback" role="status" hidden></p>
+            <div class="parcel-workspace">
+              <div>
+                <form id="parcelSearch">
+                  <label>Search by tracking number<input name="tracking" maxlength="64"></label>
+                  <button type="submit" class="secondary">Search</button>
+                  <button type="button" class="secondary" id="clearParcelSearch" hidden>Clear search</button>
+                </form>
+                <p id="parcelEmpty" role="status" hidden></p>
+                <ul id="parcelList" class="plain-list"></ul>
+              </div>
+              <form id="parcelRegister" hidden>
+                <h3 id="parcelRegisterHeading">Add tracking number</h3>
+                <label id="parcelClientLabel" hidden>Client username
+                  <input name="clientUsername" maxlength="32" autocomplete="off">
+                </label>
+                <label>Marketplace
+                  <input name="marketplace" maxlength="64" required placeholder="Example: AliExpress">
+                </label>
+                <label>External tracking number
+                  <input name="externalTrackingNumber" maxlength="64" required spellcheck="false">
+                </label>
+                <button type="submit">Register parcel</button>
+              </form>
+            </div>
+            <section id="parcelDetail" class="detail-panel" hidden>
+              <h3>Parcel details</h3>
+              <dl id="parcelFields"></dl>
+              <form id="parcelEdit" hidden>
+                <h3>Assign parcel details</h3>
+                <div class="form-grid">
+                  <label>Product name<input name="productName" maxlength="200"></label>
+                  <label>Measured weight (kg)<input name="weightKg" type="number" min="0.001" max="9999999.999" step="0.001"></label>
+                  <label>Origin<input name="origin" maxlength="120"></label>
+                  <label>Destination<input name="destination" maxlength="120"></label>
+                  <label>Current facility<select name="currentFacilityId"></select></label>
+                  <label>Destination pickup point<select name="destinationPickupPointId"></select></label>
+                </div>
+                <button type="submit">Save parcel details</button>
+              </form>
+            </section>
+          </section>
+
+          <section id="facilities" class="actions" hidden>
+            <h2>Facilities</h2>
+            <p id="facilityFeedback" role="status" hidden></p>
+            <ul id="facilityList" class="plain-list"></ul>
+            <form id="facilityForm">
+              <h3 id="facilityFormTitle">Add facility</h3>
+              <div class="form-grid">
+                <label>Facility code<input name="code" minlength="2" maxlength="24" required></label>
+                <label>Type<select name="type" required>
+                  <option value="WAREHOUSE">Warehouse</option>
+                  <option value="PICKUP_POINT">Pickup point</option>
+                </select></label>
+                <label>Name<input name="name" maxlength="120" required></label>
+                <label>City<input name="city" maxlength="100" required></label>
+                <label>Address<input name="address" maxlength="250" required></label>
+                <label class="check-field" id="facilityActiveLabel" hidden><input name="active" type="checkbox" checked> Active</label>
+              </div>
+              <button type="submit">Save facility</button>
+              <button type="button" class="secondary" id="cancelFacilityEdit" hidden>Cancel edit</button>
+            </form>
+          </section>
+
+          <section id="operators" class="actions" hidden>
+            <h3>Operators</h3>
+            <form id="createOperator">
+              <label>Username <input id="operatorUsername" autocomplete="off" required minlength="3" maxlength="32"></label>
+              <label>Password <input id="operatorPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="72"></label>
+              <button type="submit">Create operator</button>
+            </form>
+            <button type="button" id="loadOperators" class="secondary">Refresh operators</button>
+            <ul id="operatorList"></ul>
+          </section>
+
+          <section id="requests" class="actions" hidden>
+            <h3>Create purchase request</h3>
             <label>
               Business key
               <input id="businessKey">
@@ -49,18 +133,25 @@
             </label>
             <button id="create">Create request</button>
 
-            <h3>Locked action: approve</h3>
-            <label>
-              Request UUID
-              <input id="requestId" placeholder="Created request ID">
-            </label>
-            <button id="approve" class="secondary">Approve</button>
-          </div>
+            <div id="approval" hidden>
+              <h3>Approve purchase request</h3>
+              <label>
+                Request UUID
+                <input id="requestId" placeholder="Created request ID">
+              </label>
+              <button id="approve" class="secondary">Approve</button>
+            </div>
+          </section>
+
+          <section id="profile" class="actions">
+            <h2>Profile</h2>
+            <p id="identity"></p>
+          </section>
         </div>
       </section>
 
       <pre id="result" aria-live="polite" hidden></pre>
     </main>
-    <script src="/app.js"></script>
+    <script type="module" src="/app.js"></script>
   </body>
 </html>

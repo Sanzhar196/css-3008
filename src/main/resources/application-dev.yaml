@@ -1,12 +1,14 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/css
-    username: css
-    password: css
+    url: jdbc:postgresql://127.0.0.1:5434/posttrack
+    username: posttrack_app
+    password: ${POSTTRACK_DB_PASSWORD}
+
+server:
+  address: 127.0.0.1
+  port: ${PORT:8082}
 
 app:
   downstream:
     base-url: http://localhost:9090
     timeout: 2s
-  jwt:
-    secret: classroom-dev-jwt-secret-key-0123456789

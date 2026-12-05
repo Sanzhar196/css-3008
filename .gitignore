@@ -1,5 +1,6 @@
 target/
 .env
+.env.posttrack
 .idea/
 *.iml
 .DS_Store
