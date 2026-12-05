@@ -1,5 +1,8 @@
 package org.narxoz.facility;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,6 +24,8 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/facilities")
+@Tag(name = "Facilities")
+@SecurityRequirement(name = "bearerAuth")
 public class FacilityController {
     private final FacilityService facilities;
 
@@ -29,18 +34,21 @@ public class FacilityController {
     }
 
     @GetMapping
+    @Operation(summary = "List facilities", description = "Operators see active facilities. Admins also see inactive ones.")
     public List<FacilityService.Facility> list(Authentication auth) {
         return facilities.list(auth.getAuthorities().stream()
                 .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority())));
     }
 
     @PostMapping
+    @Operation(summary = "Create a warehouse or pickup point", description = "Requires ADMIN.")
     @ResponseStatus(HttpStatus.CREATED)
     public FacilityService.Facility create(@Valid @RequestBody CreateFacility body) {
         return facilities.create(body.code(), body.type(), body.name(), body.city(), body.address());
     }
 
     @PutMapping("/{id}")
+    @Operation(summary = "Update facility details or availability", description = "Requires ADMIN. The code and type are fixed.")
     public FacilityService.Facility update(@PathVariable UUID id, @Valid @RequestBody UpdateFacility body) {
         return facilities.update(id, body.name(), body.city(), body.address(), body.active());
     }

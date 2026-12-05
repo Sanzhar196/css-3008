@@ -1,5 +1,6 @@
 package org.narxoz.handler;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.narxoz.config.AccountUsers;
@@ -16,6 +17,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/admin/operators")
+@SecurityRequirement(name = "bearerAuth")
 public class OperatorController {
     private final AccountUsers users;
 

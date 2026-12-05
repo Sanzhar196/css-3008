@@ -8,6 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
@@ -18,6 +19,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +61,8 @@ class RegistrationTest {
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
     @Autowired Environment environment;
+    @Autowired @Qualifier("requestMappingHandlerMapping")
+    RequestMappingHandlerMapping handlers;
     private final List<String> testUsernames = new ArrayList<>();
 
     @AfterEach
@@ -160,7 +164,7 @@ class RegistrationTest {
     }
 
     @Test
-    void clientsCannotProvisionStaffOrUseLegacyPurchaseRequests() throws Exception {
+    void clientsCannotProvisionStaff() throws Exception {
         String username = username();
         accountRequest(REGISTER, username, PASSWORD, null).andExpect(status().isCreated());
         String token = login(username, PASSWORD);
@@ -170,9 +174,22 @@ class RegistrationTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.correlationId").value(CORRELATION));
         }
-        mvc.perform(withToken(get("/api/v1/purchase-requests/" + UUID.randomUUID()), token))
-                .andExpect(status().isForbidden());
-        mvc.perform(withToken(post("/api/v1/purchase-requests"), token)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void retiredRoutesAreAbsentFromMvcAndOpenApi() throws Exception {
+        String retired = "/api/v1/purchase-requests";
+        assertFalse(handlers.getHandlerMethods().keySet().stream()
+                .flatMap(mapping -> mapping.getPatternValues().stream()).anyMatch(path -> path.startsWith(retired)));
+
+        byte[] result = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        var spec = json.readTree(result);
+        var paths = spec.path("paths");
+        assertTrue(paths.has("/api/v1/parcels/{id}/history"));
+        assertTrue(paths.has("/api/v1/facilities"));
+        assertFalse(paths.properties().stream().anyMatch(path -> path.getKey().startsWith(retired)));
+        assertEquals("bearer", spec.at("/components/securitySchemes/bearerAuth/scheme").asText());
     }
 
     @Test

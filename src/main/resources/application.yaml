@@ -45,8 +45,6 @@ info:
     name: PostTrack
 
 app:
-  downstream:
-    timeout: 2s
   jwt:
     issuer: posttrack
     secret: ${POSTTRACK_JWT_SECRET}

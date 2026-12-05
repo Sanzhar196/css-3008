@@ -1,58 +1,23 @@
 # PostTrack
 
-## Product
-PostTrack provides account registration, parcel registration, owner-scoped tracking
-search and facility management. The existing purchase request workflow remains
-available to staff during the transition.
+PostTrack is a Kazakh-language logistics workspace for account registration,
+parcel registration, owner-scoped tracking, and warehouse and pickup point management.
 
-## Core item
-`RequestId` is the unique identifier of one purchase request. It must not be null or blank.
+## Architecture and persistence
 
-## Status table
-Statuses: `DRAFT`, `APPROVED`, `REJECTED`, `CANCELLED`.
+- `handler` and `config` provide authentication, registration, JWT roles, API errors,
+  and correlation IDs.
+- `parcel` owns parcel registration, status transitions, filtering and tracking
+  history. PostgreSQL holds a row lock for status changes and saves the parcel
+  and its event in one transaction.
+- `facility` manages warehouses and pickup points, including active-state checks.
+- The server hosts the HTML, CSS and JavaScript. The frontend calls the PostTrack API.
 
-| # | From | To | Result |
-| --- | --- | --- | --- |
-| 1 | DRAFT | APPROVED | allowed |
-| 2 | APPROVED | CANCELLED | allowed |
-| 3 | DRAFT | CANCELLED | forbidden |
-| 4 | REJECTED | CANCELLED | forbidden |
-
-## Forbidden — why
-- **DRAFT → CANCELLED:** a draft was never approved, so there is nothing to cancel. It is rejected or edited instead.
-- **REJECTED → CANCELLED:** a rejected request is already closed. Cancelling it again would break the audit history.
-
-## Architecture
-
-```
-  dto          client        handler         config
-  (JSON later) (HTTP later)  (HTTP week 9)   Application
-                                             RequestService (@Service)
-       \            \            /                |
-        \            \          /           injects Rule
-         \            \        /
-                     domain
-         RequestId  RequestStatus  RequestPolicy
-         Rule + TransitionRule + OnlyApprovedCanCancelRule
-                     (no Spring, no JPA)
-```
-
-Arrows point inward. `domain` never imports `org.springframework`, `java.sql` or `jakarta.persistence`.
-
-## Persistence
-
-PostgreSQL. The table is created by Flyway from
-`src/main/resources/db/migration/V1__create_purchase_request.sql`:
-surrogate `id uuid`, `UNIQUE business_key`, `CHECK` on status.
-Hibernate only validates the schema (`ddl-auto: validate`); it never creates it.
-
-`RequestEntity` and `RequestJpa` live in `persistence`. The service is `@Transactional`.
-A duplicate business key becomes the domain error `DuplicateRequest` (unchecked, in `domain`).
-
-| Test | What happens | Rows left |
-| --- | --- | --- |
-| `secondStatementRollsBack` | one transaction, two inserts, second fails | 0 |
-| `secondRequestKeepsTheFirst` | two `register` calls, second fails | 1 |
+PostgreSQL schema changes use Flyway. Hibernate validates mapped tables.
+Phase 6 retired the Purchase Requests API, UI and budget check. The original
+`purchase_request` table, its records and all existing migration files are retained
+for compatibility with existing databases. Development and tests use isolated
+PostTrack databases. The university branch and database remain frozen.
 
 ## Run and test
 
@@ -76,8 +41,6 @@ The browser keeps access tokens in memory.
 | `GET /api/v1/admin/operators` | ADMIN lists operator accounts. |
 | `POST /api/v1/admin/operators` | ADMIN creates an OPERATOR using username and password. |
 | `PATCH /api/v1/admin/operators/{username}` | ADMIN enables or disables an OPERATOR using `{"active": false}` or `{"active": true}`. |
-| Legacy purchase request create and read | OPERATOR or ADMIN |
-| Legacy purchase request approve | ADMIN |
 | Health, sign-in, registration and springdoc | Public |
 
 Register with a unique username of 3–32 ASCII letters, digits, dots,
@@ -121,11 +84,10 @@ Marketplace and external number form a case-insensitive unique pair across
 accounts. A duplicate returns `409 DUPLICATE`. The parcel and its initial event
 commit in the same transaction. Weight can be absent until measured. Assignments
 require active facilities, and the destination facility must be a pickup point.
-Legacy approvals still use the budget check described below.
 
-The client dashboard derives counts and details from the parcel API. Operators
-register on behalf of clients and assign details. Admins can read all parcels,
-manage facilities, and continue managing operators.
+The dashboards derive counts and details from the PostTrack API. Operators
+register on behalf of clients, assign details and update status. Admins can read
+all parcels and manage facilities and operators.
 
 ### Status transition policy
 
@@ -157,39 +119,23 @@ facility address at the time of the event. Earlier events with no recorded
 facility display no location. The dashboard uses the API for current status,
 delivery progress and chronological history.
 
-## Downstream
+## OpenAPI and diagnostics
 
-Approval requires a budget check. While holding the existing PostgreSQL row
-lock, the application sends one `POST /budget/check` to the configured
-`app.downstream.base-url` with JSON fields `requestId` and `businessKey`.
-The `RestClient` uses `app.downstream.timeout` for both connect and read
-timeouts. Development uses `2s`. The socket timeout test uses `200ms`.
+Open [Swagger UI](http://localhost:8082/swagger-ui.html) or
+[`/v3/api-docs`](http://localhost:8082/v3/api-docs). The public registration and
+login routes issue accounts and tokens. Use the Bearer authorization scheme for
+protected endpoints. Role and ownership rules apply to Swagger requests too.
 
-| Budget result | Approval response | Persisted status |
-| --- | --- | --- |
-| `2xx` | `200 OK` | `APPROVED` |
-| Timeout, connection failure, `429`, or `5xx` | `503 DOWNSTREAM`, `downstream unavailable` | Unchanged (`DRAFT`) |
-| Other `4xx` | `422 DOWNSTREAM_REJECTED`, `downstream rejected the request` | Unchanged (`DRAFT`) |
-
-A timeout fails the approval. The application does no automatic retry of the
-POST. There is no read to retry. An approval of an already `APPROVED` request
-returns the saved status as `200 OK` without calling the budget service again.
-The row lock serializes concurrent approvals. A fresh attempt after a failure
-may check the budget again while the request is still `DRAFT`.
-
-The correlation filter runs before Spring Security. It accepts a valid
-`X-Correlation-Id` or generates a UUID and uses that value in the response
-header, error JSON, outbound budget request, and MDC. For example, the failure
-log for request `purchase-4421` contains `correlationId=purchase-4421` and
-`downstream unavailable`. Boot's observed `RestClient` records in-process
-metrics. Actuator exposes only `health` and `info`. The `metrics`, `env`,
-and `heapdump` routes return `404`.
+Before Spring Security runs, the correlation filter accepts a valid
+`X-Correlation-Id` or generates a UUID. The response header, API error body and
+MDC logs share that value. Public health is available at `/actuator/health`.
+Actuator `metrics`, `env` and `heapdump` are disabled for HTTP exposure.
 
 ## Running the backend image
 
 The existing Dockerfile builds the application. The `prod` profile reads
 `POSTTRACK_DB_URL`, `POSTTRACK_DB_USER`, `POSTTRACK_DB_PASSWORD`,
-`POSTTRACK_JWT_SECRET`, and `APP_DOWNSTREAM_BASEURL` from the runtime
+and `POSTTRACK_JWT_SECRET` from the runtime
 environment. For the local Compose database on Docker Desktop, use
 `jdbc:postgresql://host.docker.internal:5434/posttrack` as the JDBC URL.
 Public health stays at `/actuator/health`.

@@ -52,12 +52,6 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/api/v1/facilities").hasAnyRole("OPERATOR", "ADMIN")
                             .requestMatchers(HttpMethod.POST, "/api/v1/facilities").hasRole("ADMIN")
                             .requestMatchers(HttpMethod.PUT, "/api/v1/facilities/{id}").hasRole("ADMIN")
-                            .requestMatchers(HttpMethod.POST, "/api/v1/purchase-requests/*/approve")
-                            .hasRole("ADMIN")
-                            .requestMatchers(HttpMethod.POST, "/api/v1/purchase-requests")
-                            .hasAnyRole("OPERATOR", "ADMIN")
-                            .requestMatchers(HttpMethod.GET, "/api/v1/purchase-requests/{id}")
-                            .hasAnyRole("OPERATOR", "ADMIN")
                             .requestMatchers(HttpMethod.GET, "/api/me").hasAnyRole("CLIENT", "OPERATOR", "ADMIN")
                             .anyRequest().denyAll())
                 .exceptionHandling(e -> e

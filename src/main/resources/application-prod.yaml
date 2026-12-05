@@ -3,7 +3,3 @@ spring:
     url: ${POSTTRACK_DB_URL}
     username: ${POSTTRACK_DB_USER}
     password: ${POSTTRACK_DB_PASSWORD}
-
-app:
-  downstream:
-    base-url: ${APP_DOWNSTREAM_BASEURL}

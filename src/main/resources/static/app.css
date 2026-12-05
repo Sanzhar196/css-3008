@@ -161,7 +161,7 @@ form button { justify-self: start; }
 .notice[data-tone="error"] { color: #8a221b; background: #fff1f0; border-color: #efc8c4; }
 .empty-state { color: var(--muted); background: var(--background); border-style: dashed; }
 .detail-panel { margin-top: 1rem; }
-.detail-panel > form, .tracking-panel, #approval { margin-top: 1.35rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.detail-panel > form, .tracking-panel { margin-top: 1.35rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem .8rem; margin-bottom: 0; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }
@@ -174,8 +174,7 @@ dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }
 .tracking-history li { position: relative; display: grid; border-left: 2px solid #cee9d9; padding: 0 0 .9rem 1.15rem; overflow-wrap: anywhere; }
 .tracking-history li::before { content: ""; position: absolute; top: .35rem; left: -.36rem; width: .62rem; height: .62rem; background: var(--primary); border: 2px solid white; border-radius: 50%; }
 .tracking-history time, .tracking-history span { color: var(--muted); font-size: .84rem; }
-.legacy-card, .profile-card { max-width: 42rem; }
-.legacy-card label { margin-block: .8rem; }
+.profile-card { max-width: 42rem; }
 #loadOperators { margin-top: 1rem; }
 
 @media (max-width: 1000px) {

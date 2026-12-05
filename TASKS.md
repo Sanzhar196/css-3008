@@ -33,7 +33,7 @@ of the Spring profiles chosen by the tests.
 PostgreSQL accounts support CLIENT, OPERATOR and ADMIN. Public registration
 creates CLIENT accounts. An ADMIN can create and enable or disable OPERATOR
 accounts from the existing frontend. See README.md for initial ADMIN bootstrap
-and the role rules for legacy purchase requests.
+and the role permissions for PostTrack.
 
 ## Phase 3 — Parcels and tracking history
 
@@ -49,7 +49,15 @@ serializes updates per parcel and persists status and history together.
 Clients read only their own timeline. Admins and operators can read all parcel
 histories. The existing dashboard displays progress, event dates and locations.
 
-## Phase 5 — Retire purchase-specific behavior
+## Phase 5 — Frontend redesign
 
-Retire purchase request routes, approvals and budget checks once the parcel
-workflow is verified. Adapt Docker and CI to the PostTrack configuration.
+The existing HTML, CSS and JavaScript provide Kazakh login and registration,
+and responsive CLIENT, OPERATOR and ADMIN dashboards. Search, status filters,
+statistics and tracking history use existing API data.
+
+## Phase 6 — Retire Purchase Requests
+
+Remove the Purchase Requests API and frontend, the budget check and legacy-only
+tests. Keep shared API and security coverage on active PostTrack endpoints.
+Keep Flyway history and all database records. Swagger documents the active
+PostTrack API and its Bearer authentication scheme.

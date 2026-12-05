@@ -2,7 +2,6 @@ import { apiMessage, localizeAuthValidation, note, setBusy, setupParcelWorkspace
 
 const $ = id => document.getElementById(id);
 const operatorsPath = '/api/v1/admin/operators';
-const requestsPath = '/api/v1/purchase-requests';
 const roles = {
   ROLE_CLIENT: ['Клиент', 'Өз жөнелтілімдеріңізді тіркеп, жеткізу барысын бақылаңыз.'],
   ROLE_OPERATOR: ['Оператор', 'Жөнелтілімдерді тіркеңіз, нысандарды белгілеңіз және мәртебені жаңартыңыз.'],
@@ -98,9 +97,6 @@ $('login').addEventListener('submit', async event => {
     $('avatar').textContent = me.body.username.slice(0, 1).toUpperCase();
     $('identityRole').textContent = label;
     $('operatorsLink').hidden = $('facilitiesLink').hidden = $('adminStats').hidden = !admin;
-    $('requestsLink').hidden = role === 'ROLE_CLIENT';
-    $('approval').hidden = !admin;
-    $('businessKey').value = `PR-${Date.now()}`;
     parcelWorkspace.start(role);
     if (admin) void loadOperators();
     displayPage(true);
@@ -197,45 +193,6 @@ $('createOperator').addEventListener('submit', async event => {
   }
 });
 
-async function legacyRequest(button, path, options, success) {
-  const token = accessToken;
-  const done = setBusy(button, 'Өңделуде…');
-  note('result', '');
-  try {
-    const { response, body } = await api(path, options);
-    if (accessToken !== token) return;
-    if (!response.ok) note('result', apiMessage(response, body), 'error');
-    else {
-      if (body?.id) $('requestId').value = body.id;
-      note('result', success);
-    }
-  } catch {
-    if (accessToken === token) note('result', 'Сұрауды жіберу мүмкін болмады.', 'error');
-  } finally {
-    done();
-  }
-}
-
-$('create').addEventListener('click', event => {
-  const businessKey = $('businessKey').value.trim();
-  const title = $('title').value.trim();
-  if (!businessKey || !title) {
-    note('result', 'Өтінім коды мен атауын толтырыңыз.', 'error');
-    return;
-  }
-  void legacyRequest(event.currentTarget, requestsPath, json('POST', { businessKey, title }), 'Өтінім жасалды.');
-});
-
-$('approve').addEventListener('click', event => {
-  const id = $('requestId').value.trim();
-  if (!id) {
-    note('result', 'Өтінім идентификаторын енгізіңіз.', 'error');
-    return;
-  }
-  void legacyRequest(event.currentTarget, `${requestsPath}/${encodeURIComponent(id)}/approve`,
-    { method: 'POST' }, 'Өтінім мақұлданды.');
-});
-
 $('logout').addEventListener('click', () => {
   accessToken = undefined;
   currentRole = undefined;
@@ -244,10 +201,8 @@ $('logout').addEventListener('click', () => {
   $('auth').hidden = false;
   $('operatorList').replaceChildren();
   $('createOperator').reset();
-  $('requestId').value = '';
-  $('title').value = '';
   $('statOperators').textContent = '—';
-  for (const id of ['operatorFeedback', 'result']) note(id, '');
+  note('operatorFeedback', '');
   history.replaceState(null, '', location.pathname);
   note('loginFeedback', 'Аккаунттан шықтыңыз.');
   $('username').focus();

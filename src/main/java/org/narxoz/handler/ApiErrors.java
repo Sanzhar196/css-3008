@@ -1,10 +1,6 @@
 package org.narxoz.handler;
 
-import org.narxoz.domain.DownstreamRejected;
-import org.narxoz.domain.DownstreamUnavailable;
-import org.narxoz.domain.DuplicateRequest;
 import org.narxoz.domain.InvalidTransition;
-import org.narxoz.domain.MissingRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -45,22 +41,10 @@ public class ApiErrors {
                 .body(new ApiError("VALIDATION", "body must be JSON", Correlation.current()));
     }
 
-    @ExceptionHandler(MissingRequest.class)
-    ResponseEntity<ApiError> missing(MissingRequest ex) {
-        return ResponseEntity.status(404)
-                .body(new ApiError("NOT_FOUND", ex.getMessage(), Correlation.current()));
-    }
-
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     ResponseEntity<ApiError> noResource() {
         return ResponseEntity.status(404)
                 .body(new ApiError("NOT_FOUND", "not found", Correlation.current()));
-    }
-
-    @ExceptionHandler(DuplicateRequest.class)
-    ResponseEntity<ApiError> duplicate(DuplicateRequest ex) {
-        return ResponseEntity.status(409)
-                .body(new ApiError("DUPLICATE", ex.getMessage(), Correlation.current()));
     }
 
     @ExceptionHandler(InvalidTransition.class)
@@ -87,20 +71,6 @@ public class ApiErrors {
                 .body(new ApiError(code, ex.getReason(), Correlation.current()));
     }
 
-    @ExceptionHandler(DownstreamUnavailable.class)
-    ResponseEntity<ApiError> downstreamUnavailable() {
-        log.info("downstream unavailable");
-        return ResponseEntity.status(503)
-                .body(new ApiError("DOWNSTREAM", "downstream unavailable", Correlation.current()));
-    }
-
-    @ExceptionHandler(DownstreamRejected.class)
-    ResponseEntity<ApiError> downstreamRejected() {
-        log.info("downstream rejected the request");
-        return ResponseEntity.status(422)
-                .body(new ApiError("DOWNSTREAM_REJECTED", "downstream rejected the request", Correlation.current()));
-    }
-
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> unexpected(Exception ex) {
         String id = Correlation.current();
@@ -109,7 +79,7 @@ public class ApiErrors {
                 .body(new ApiError("INTERNAL", "unexpected error", id));
     }
 
-    /** businessKey becomes "business key", title stays "title". */
+    /** facilityId becomes "facility id", status stays "status". */
     private static String words(String field) {
         return field.replaceAll("([A-Z])", " $1").toLowerCase();
     }

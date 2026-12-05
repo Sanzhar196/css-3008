@@ -47,7 +47,6 @@
           <a href="#parcels" data-page="parcels"><span class="nav-icon" aria-hidden="true">◇</span> <span id="parcelsNavLabel">Жөнелтілімдер</span></a>
           <a id="facilitiesLink" href="#facilities" data-page="facilities" hidden><span class="nav-icon" aria-hidden="true">⌂</span> <span>Нысандар</span></a>
           <a id="operatorsLink" href="#operators" data-page="operators" hidden><span class="nav-icon" aria-hidden="true">⊕</span> <span>Операторлар</span></a>
-          <a id="requestsLink" href="#requests" data-page="requests" hidden><span class="nav-icon" aria-hidden="true">≡</span> <span>Сатып алу өтінімдері</span></a>
           <a href="#profile" data-page="profile"><span class="nav-icon" aria-hidden="true">◎</span> <span>Профиль</span></a>
         </nav>
       </aside>
@@ -183,31 +182,6 @@
               <button type="submit">Операторды қосу</button>
             </form>
             </div>
-          </section>
-
-          <section id="requests" class="view" data-view tabindex="-1" hidden>
-            <h1>Сатып алу өтінімдері</h1>
-            <div class="card legacy-card">
-            <h2>Өтінім жасау</h2>
-            <label>
-              Өтінім коды
-              <input id="businessKey">
-            </label>
-            <label>
-              Атауы
-              <input id="title" maxlength="200">
-            </label>
-            <button id="create">Өтінім жасау</button>
-
-            <div id="approval" hidden>
-              <h3>Сатып алу өтінімін мақұлдау</h3>
-              <label>
-                Өтінім UUID
-                <input id="requestId" placeholder="Өтінім идентификаторы">
-              </label>
-              <button id="approve" class="secondary">Мақұлдау</button>
-            </div>
-            <p id="result" class="notice" role="status" hidden></p></div>
           </section>
 
           <section id="profile" class="view" data-view tabindex="-1" hidden>
