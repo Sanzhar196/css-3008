@@ -105,3 +105,10 @@ PostTrack API and its Bearer authentication scheme.
 - Verify both decoded payloads, authorization and the read-only scan flow.
 - Run Maven verify and Node scanner tests. Verify camera and print availability
   separately from simulated browser APIs.
+
+## Phase 12 — Notification Center
+
+- Persist parcel and charge notifications with Flyway V11.
+- Show owner-scoped in-app notifications with Kazakh messages and read controls.
+- Verify transactional rollback, idempotency, ownership and read state in Maven.
+- Verify serial polling and logout in Node and check the UI in Docker and a browser.

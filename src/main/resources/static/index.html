@@ -55,6 +55,7 @@
           <a id="tariffsLink" href="#tariffs" data-page="tariffs" hidden><span class="nav-icon" aria-hidden="true">₸</span> <span>Жеткізу тарифтері</span></a>
           <a id="facilitiesLink" href="#facilities" data-page="facilities" hidden><span class="nav-icon" aria-hidden="true">⌂</span> <span>Нысандар</span></a>
           <a id="operatorsLink" href="#operators" data-page="operators" hidden><span class="nav-icon" aria-hidden="true">⊕</span> <span>Операторлар</span></a>
+          <a id="notificationsLink" href="#notifications" data-page="notifications" hidden><span class="nav-icon" aria-hidden="true">◉</span> <span>Хабарландырулар</span></a>
           <a href="#profile" data-page="profile"><span class="nav-icon" aria-hidden="true">◎</span> <span>Профиль</span></a>
         </nav>
       </aside>
@@ -62,6 +63,22 @@
         <header class="workspace-bar">
           <span id="pageLabel">Шолу</span>
           <div class="account-actions">
+            <div class="notification-control" id="notificationControl" hidden>
+              <button type="button" id="notificationBell" class="secondary notification-bell"
+                      aria-label="Хабарландырулар" aria-controls="notificationPreview" aria-expanded="false">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
+                </svg>
+                <span id="notificationCount" class="notification-count" aria-hidden="true" hidden></span>
+              </button>
+              <section id="notificationPreview" class="card notification-preview" aria-labelledby="notificationPreviewTitle" hidden>
+                <h2 id="notificationPreviewTitle">Хабарландырулар</h2>
+                <p id="notificationPreviewState" class="notice" role="status" hidden></p>
+                <ul id="notificationPreviewList" class="plain-list notification-list"></ul>
+                <a id="notificationPreviewAll" href="#notifications">Барлығын көру</a>
+              </section>
+            </div>
             <a href="#profile" class="profile-chip" aria-label="Аккаунт профилі"><span id="avatar" aria-hidden="true"></span><span id="headerUsername"></span></a>
             <button type="button" id="logout" class="secondary">Шығу</button>
           </div>
@@ -87,6 +104,24 @@
               <article><span class="metric-icon" aria-hidden="true">⌖</span><span>Белсенді алу пункттері</span><strong id="statPickupPoints">—</strong></article>
             </div>
             <aside class="future-note"><strong>Жоспарлануда</strong><span>Онлайн төлем.</span></aside>
+          </section>
+
+          <section id="notifications" class="view" data-view tabindex="-1" hidden>
+            <div class="page-heading"><h1>Хабарландырулар</h1></div>
+            <div class="card">
+              <div class="inline-actions">
+                <button type="button" id="notificationReadAll" class="secondary" disabled>Барлығын оқылған деп белгілеу</button>
+                <button type="button" id="notificationRefresh" class="secondary">Жаңарту</button>
+              </div>
+              <p id="notificationState" class="notice" role="status" hidden></p>
+              <p id="notificationAction" class="notice" role="status" hidden></p>
+              <ul id="notificationList" class="plain-list notification-list"></ul>
+              <nav id="notificationPager" class="notification-pager inline-actions" aria-label="Хабарландыру беттері" hidden>
+                <button type="button" id="notificationPrevious" class="secondary">Алдыңғы</button>
+                <span id="notificationPage"></span>
+                <button type="button" id="notificationNext" class="secondary">Келесі</button>
+              </nav>
+            </div>
           </section>
 
           <section id="parcels" class="view" data-view tabindex="-1" hidden>

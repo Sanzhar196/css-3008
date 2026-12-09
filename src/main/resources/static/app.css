@@ -259,3 +259,23 @@ dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }
   body.printing-parcel { min-height: 0; margin: 0; padding: 0; background: white; }
   body.printing-parcel #parcelPrint { display: block; width: 105mm; max-width: 100%; height: auto; break-inside: avoid; }
 }
+
+/* Notification center */
+.notification-control { position: relative; flex-shrink: 0; }
+.notification-bell { position: relative; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; padding: 0; }
+.notification-count { position: absolute; top: -.3rem; right: -.4rem; min-width: 1.22rem; padding: .08rem .28rem; border: 2px solid white; border-radius: 1rem; background: #116233; color: white; font-size: .68rem; line-height: 1rem; }
+.notification-preview { position: absolute; z-index: 20; top: calc(100% + .65rem); right: 0; width: min(24rem, calc(100vw - 2rem)); max-height: min(70dvh, 35rem); overflow: auto; font-weight: 500; }
+.notification-preview h2 { margin-bottom: .65rem; font-size: 1.12rem; }
+.notification-preview > a { display: inline-block; margin-top: .75rem; }
+.notification-list { display: grid; gap: .55rem; margin-top: .8rem; }
+.notification-item { padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--background); overflow-wrap: anywhere; }
+.notification-item[data-unread="true"] { border-inline-start: .25rem solid #16a34a; background: #edf8ef; }
+.notification-item p { margin: .35rem 0; font-size: .88rem; }
+.notification-item time { color: var(--muted); font-size: .83rem; }
+.notification-item button { min-height: 0; padding: .35rem .6rem; font-size: .82rem; }
+.notification-pager { margin-top: 1rem; }
+@media (max-width: 760px) {
+  .workspace-bar { position: relative; }
+  .notification-control { position: static; }
+  .notification-preview { right: .75rem; left: .75rem; width: auto; top: calc(100% + .3rem); }
+}

@@ -22,13 +22,14 @@ public class ParcelRepository {
         this.jdbc = jdbc;
     }
 
-    void insert(ParcelEntity parcel, String actor) {
+    long insert(ParcelEntity parcel, String actor) {
         entities.persist(parcel);
         entities.flush();
-        jdbc.update("""
+        return jdbc.queryForObject("""
                 INSERT INTO parcel_events (parcel_id, actor_username, from_status, to_status, occurred_at)
                 VALUES (?, ?, NULL, ?, ?)
-                """, parcel.getId(), actor, parcel.getStatus().name(),
+                RETURNING id
+                """, Long.class, parcel.getId(), actor, parcel.getStatus().name(),
                 OffsetDateTime.ofInstant(parcel.getCreatedAt(), ZoneOffset.UTC));
     }
 
@@ -91,13 +92,14 @@ public class ParcelRepository {
                 row.getObject("requested_facility_id", UUID.class))) : Optional.empty(), parcelId, transitionKey);
     }
 
-    void appendTransition(ParcelEntity parcel, ParcelStatus previous, String actor, String location,
+    long appendTransition(ParcelEntity parcel, ParcelStatus previous, String actor, String location,
                           UUID transitionKey, UUID requestedFacilityId) {
-        jdbc.update("""
+        return jdbc.queryForObject("""
                 INSERT INTO parcel_events (parcel_id, actor_username, from_status, to_status, occurred_at,
                     facility_id, facility_location, transition_key, requested_facility_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, parcel.getId(), actor, previous.name(), parcel.getStatus().name(),
+                RETURNING id
+                """, Long.class, parcel.getId(), actor, previous.name(), parcel.getStatus().name(),
                 OffsetDateTime.ofInstant(parcel.getUpdatedAt(), ZoneOffset.UTC), parcel.getCurrentFacilityId(),
                 location, transitionKey, requestedFacilityId);
     }

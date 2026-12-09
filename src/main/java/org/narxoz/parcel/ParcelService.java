@@ -4,6 +4,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.narxoz.facility.FacilityService;
 import org.narxoz.facility.FacilityType;
 import org.narxoz.domain.InvalidTransition;
+import org.narxoz.notification.NotificationService;
 import org.narxoz.tariff.DeliveryRoute;
 import org.narxoz.tariff.TariffService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,11 +25,14 @@ public class ParcelService {
     private final ParcelRepository parcels;
     private final FacilityService facilities;
     private final TariffService tariffs;
+    private final NotificationService notifications;
 
-    public ParcelService(ParcelRepository parcels, FacilityService facilities, TariffService tariffs) {
+    public ParcelService(ParcelRepository parcels, FacilityService facilities, TariffService tariffs,
+                         NotificationService notifications) {
         this.parcels = parcels;
         this.facilities = facilities;
         this.tariffs = tariffs;
+        this.notifications = notifications;
     }
 
     @PreAuthorize("hasRole('CLIENT')")
@@ -119,7 +123,10 @@ public class ParcelService {
         UUID facility = transitionFacility(parcel, next, requestedFacility);
         String location = facilities.location(facility);
         parcel.transitionTo(next, facility);
-        parcels.appendTransition(parcel, previous, auth.getName(), location, transitionKey, requestedFacility);
+        long event = parcels.appendTransition(parcel, previous, auth.getName(), location, transitionKey,
+                requestedFacility);
+        notifications.parcelEvent(parcel.getClientUsername(), id, parcel.getTrackingNumber(), event, next,
+                parcel.getUpdatedAt());
         return ParcelResponse.from(parcel);
     }
 
@@ -192,15 +199,19 @@ public class ParcelService {
         if (parcel.getStatus() == ParcelStatus.CANCELLED || parcel.getWeightKg() == null) {
             throw new InvalidTransition("delivery price requires a weighed parcel that has not been cancelled");
         }
-        parcel.finalizeDeliveryCharge(tariffs.priceForFinalization(route, parcel.getWeightKg()));
+        var charge = tariffs.priceForFinalization(route, parcel.getWeightKg());
+        parcel.finalizeDeliveryCharge(charge);
+        notifications.deliveryPriceFinalized(parcel.getClientUsername(), id, parcel.getTrackingNumber(),
+                charge.amount(), charge.currency(), charge.finalizedAt());
         return ParcelResponse.from(parcel);
     }
 
     private ParcelResponse insert(String owner, String marketplace, String externalTrackingNumber, String actor) {
         var parcel = new ParcelEntity(owner, marketplace.strip().toLowerCase(Locale.ROOT),
                 externalTrackingNumber.toUpperCase(Locale.ROOT));
+        long event;
         try {
-            parcels.insert(parcel, actor);
+            event = parcels.insert(parcel, actor);
         } catch (DataIntegrityViolationException ex) {
             if (ex.getCause() instanceof ConstraintViolationException violation
                     && "parcels_marketplace_external_key".equals(violation.getConstraintName())) {
@@ -209,6 +220,8 @@ public class ParcelService {
             }
             throw ex;
         }
+        notifications.parcelEvent(owner, parcel.getId(), parcel.getTrackingNumber(), event, parcel.getStatus(),
+                parcel.getCreatedAt());
         return ParcelResponse.from(parcel);
     }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## PostTrack Phase 12 — Unreleased
+
+- Client notification bell, unread count, parcel links and a paginated inbox.
+- Atomic notifications for parcel events and charge finalization, with owner-scoped read operations.
+
 ## PostTrack Phase 11 — Unreleased
 
 - Protected QR and Code 128 PNGs, exact tracking lookup, and branded print labels.

@@ -15,6 +15,8 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.UUID;
+
 @RestControllerAdvice
 public class ApiErrors {
     private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
@@ -30,9 +32,12 @@ public class ApiErrors {
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    ResponseEntity<ApiError> badId() {
+    ResponseEntity<ApiError> invalidParameter(MethodArgumentTypeMismatchException ex) {
+        String name = words(ex.getName());
+        String message = UUID.class.equals(ex.getRequiredType()) ? name + " must be a UUID"
+                : "invalid " + name;
         return ResponseEntity.badRequest()
-                .body(new ApiError("VALIDATION", "id must be a UUID", Correlation.current()));
+                .body(new ApiError("VALIDATION", message, Correlation.current()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

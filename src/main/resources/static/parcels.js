@@ -2,7 +2,7 @@ const parcelsPath = '/api/v1/parcels';
 const facilitiesPath = '/api/v1/facilities';
 const $ = id => document.getElementById(id);
 
-const statusLabels = {
+export const statusLabels = {
   REGISTERED: 'Тіркелді',
   AT_WAREHOUSE: 'Қоймада',
   IN_TRANSIT: 'Жолда',

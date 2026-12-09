@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.narxoz.config.Application;
+import org.narxoz.notification.NotificationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -59,6 +61,7 @@ class ParcelManagementTest {
     private static final String FACILITIES = "/api/v1/facilities";
     private static final String PERSONAL_ADDRESS = "/api/v1/me/warehouse-address";
     private static final String CLIENT_LOOKUP = "/api/v1/clients/by-code/";
+    private static final String NOTIFICATIONS = "/api/v1/notifications";
     private static final String TARIFFS = "/api/v1/delivery-tariffs";
     private static final Map<String, String> DELIVERY_ROUTE = Map.of("originCountry", "IS", "destinationCountry", "NZ");
     private static final String CORRELATION = "posttrack-parcel-test";
@@ -67,6 +70,7 @@ class ParcelManagementTest {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transaction;
+    @Autowired NotificationService notifications;
 
     private String key;
     private String client;
@@ -85,6 +89,7 @@ class ParcelManagementTest {
 
     @AfterEach
     void removeTestRows() {
+        jdbc.update("DELETE FROM notifications WHERE recipient_account_id IN (?, ?)", client, otherClient);
         jdbc.update("""
                 DELETE FROM parcel_events WHERE parcel_id IN
                     (SELECT id FROM parcels WHERE client_username IN (?, ?))
@@ -115,6 +120,13 @@ class ParcelManagementTest {
         assertEquals(client, event.get("actor_username"));
         assertNull(event.get("from_status"));
         assertEquals("REGISTERED", event.get("to_status"));
+        mvc.perform(as(get(NOTIFICATIONS), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].type").value("PARCEL_REGISTERED"))
+                .andExpect(jsonPath("$.items[0].messageKey").value("parcel.registered"))
+                .andExpect(jsonPath("$.items[0].parcelId").value(id.toString()))
+                .andExpect(jsonPath("$.items[0].messageParams.trackingNumber").value(parcel.get("trackingNumber").asText()))
+                .andExpect(jsonPath("$.items[0].recipientAccountId").doesNotExist());
         mvc.perform(as(get(PARCELS + "/" + id), client, "CLIENT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.trackingNumber").value(parcel.get("trackingNumber").asText()));
@@ -131,6 +143,8 @@ class ParcelManagementTest {
         assertNotEquals(first.get("trackingNumber").asText(), second.get("trackingNumber").asText());
         assertEquals(operator, jdbc.queryForObject("SELECT actor_username FROM parcel_events WHERE parcel_id = ?",
                 String.class, UUID.fromString(second.get("id").asText())));
+        assertEquals(2, notificationCount(client));
+        assertEquals(0, notificationCount(operator));
         send(post(PARCELS + "/on-behalf"), operator, "OPERATOR", Map.of(
                         "clientUsername", operator, "marketplace", "shop", "externalTrackingNumber", external("bad")))
                 .andExpect(status().isBadRequest());
@@ -149,6 +163,8 @@ class ParcelManagementTest {
                 SELECT count(*) FROM parcel_events e JOIN parcels p ON p.id = e.parcel_id
                 WHERE p.client_username IN (?, ?)
                 """, Integer.class, client, otherClient));
+        assertEquals(1, notificationCount(client));
+        assertEquals(1, notificationCount(otherClient));
     }
 
     @Test
@@ -219,6 +235,7 @@ class ParcelManagementTest {
         assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status -> {
             try {
                 id.set(UUID.fromString(create(client, "rollback").get("id").asText()));
+                assertEquals(1, notificationCount(client));
             } catch (Exception ex) {
                 throw new AssertionError(ex);
             }
@@ -226,6 +243,7 @@ class ParcelManagementTest {
         }));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM parcels WHERE id = ?", Integer.class, id.get()));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM parcel_events WHERE parcel_id = ?", Integer.class, id.get()));
+        assertEquals(0, notificationCount(client));
     }
 
     @Test
@@ -255,6 +273,13 @@ class ParcelManagementTest {
                 .andExpect(jsonPath("$[1].facilityLocation").value(
                         org.hamcrest.Matchers.containsString("WH · City, Address")))
                 .andExpect(jsonPath("$[1].actorUsername").value(operator)));
+        mvc.perform(as(get(NOTIFICATIONS), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(7))
+                .andExpect(jsonPath("$.items[0].type").value("PARCEL_DELIVERED"))
+                .andExpect(jsonPath("$.items[1].type").value("PARCEL_READY_FOR_PICKUP"))
+                .andExpect(jsonPath("$.items[2].type").value("PARCEL_STATUS_CHANGED"))
+                .andExpect(jsonPath("$.items[2].messageParams.status").value("AT_DESTINATION"))
+                .andExpect(jsonPath("$.items[6].type").value("PARCEL_REGISTERED"));
         List<String> expected = List.of("REGISTERED", "AT_WAREHOUSE", "IN_TRANSIT", "CUSTOMS",
                 "AT_DESTINATION", "READY_FOR_PICKUP", "DELIVERED");
         assertEquals(expected.size(), events.size());
@@ -342,6 +367,7 @@ class ParcelManagementTest {
             assertEquals(200, second.get(10, TimeUnit.SECONDS));
         }
         assertEquals(2, countEvents(id));
+        assertEquals(2, notificationCount(client));
     }
 
     @Test
@@ -352,12 +378,14 @@ class ParcelManagementTest {
             try {
                 update(id, "AT_WAREHOUSE", warehouse, UUID.randomUUID()).andExpect(status().isOk());
                 assertEquals(2, countEvents(id));
+                assertEquals(2, notificationCount(client));
                 tx.setRollbackOnly();
             } catch (Exception ex) {
                 throw new AssertionError(ex);
             }
         });
         assertEquals(1, countEvents(id));
+        assertEquals(1, notificationCount(client));
         mvc.perform(as(get(PARCELS + "/" + id), client, "CLIENT")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REGISTERED"));
     }
@@ -519,6 +547,11 @@ class ParcelManagementTest {
         var replay = body(send(put(path + "/delivery-price"), "admin-test", "ADMIN", DELIVERY_ROUTE)
                 .andExpect(status().isOk())).get("deliveryCharge");
         assertEquals(charge, replay);
+        mvc.perform(as(get(NOTIFICATIONS), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].type").value("DELIVERY_PRICE_FINALIZED"))
+                .andExpect(jsonPath("$.items[0].messageParams.amount").value("10.01"))
+                .andExpect(jsonPath("$.items[0].messageParams.currency").value("KZT"));
         send(put(path + "/delivery-price"), operator, "OPERATOR",
                 Map.of("originCountry", "IS", "destinationCountry", "KZ")).andExpect(status().isConflict());
         mvc.perform(as(get(path), client, "CLIENT")).andExpect(status().isOk())
@@ -601,6 +634,98 @@ class ParcelManagementTest {
             assertEquals(format, decoded.getBarcodeFormat());
             assertEquals(tracking, decoded.getText());
         }
+    }
+
+    @Test
+    void notificationReadsAreAuthenticatedOwnerScopedAndIdempotent() throws Exception {
+        create(client, "older");
+        var newParcel = create(client, "newer");
+        create(otherClient, "other-notice");
+        var latest = body(mvc.perform(as(get(NOTIFICATIONS), client, "CLIENT")).andExpect(status().isOk()))
+                .path("items").get(0);
+        String ownRead = NOTIFICATIONS + "/" + latest.get("id").asText() + "/read";
+
+        mvc.perform(get(NOTIFICATIONS)).andExpect(status().isUnauthorized());
+        mvc.perform(get(NOTIFICATIONS + "/unread-count")).andExpect(status().isUnauthorized());
+        mvc.perform(patch(ownRead)).andExpect(status().isUnauthorized());
+        mvc.perform(patch(NOTIFICATIONS + "/read-all")).andExpect(status().isUnauthorized());
+        mvc.perform(as(patch(ownRead), otherClient, "CLIENT")).andExpect(status().isNotFound());
+        mvc.perform(as(patch(ownRead), "admin-test", "ADMIN")).andExpect(status().isNotFound());
+        mvc.perform(as(get(NOTIFICATIONS + "/unread-count"), client, "CLIENT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unreadCount").value(2));
+        mvc.perform(as(patch(ownRead), client, "CLIENT")).andExpect(status().isNoContent());
+        String readAt = body(mvc.perform(as(get(NOTIFICATIONS), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].parcelId").value(newParcel.get("id").asText()))
+                .andExpect(jsonPath("$.items[0].read").value(true))
+                .andExpect(jsonPath("$.items[1].read").value(false))).path("items").get(0).get("readAt").asText();
+
+        mvc.perform(as(patch(ownRead), client, "CLIENT")).andExpect(status().isNoContent());
+        mvc.perform(as(get(NOTIFICATIONS + "/unread-count"), client, "CLIENT"))
+                .andExpect(jsonPath("$.unreadCount").value(1));
+        mvc.perform(as(patch(NOTIFICATIONS + "/read-all"), client, "CLIENT")).andExpect(status().isNoContent());
+        mvc.perform(as(get(NOTIFICATIONS), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].readAt").value(readAt))
+                .andExpect(jsonPath("$.items[1].readAt").isNotEmpty())
+                .andExpect(jsonPath("$.items[1].read").value(true));
+        mvc.perform(as(get(NOTIFICATIONS + "/unread-count"), client, "CLIENT"))
+                .andExpect(jsonPath("$.unreadCount").value(0));
+        mvc.perform(as(get(NOTIFICATIONS + "/unread-count"), otherClient, "CLIENT"))
+                .andExpect(jsonPath("$.unreadCount").value(1));
+    }
+
+    @Test
+    void notificationsPaginateNewestFirstAndIncludeCancellation() throws Exception {
+        String id = create(client, "notice-cancel").get("id").asText();
+        update(id, "CANCELLED", null, null).andExpect(status().isOk());
+        update(id, "DELIVERED", null, null).andExpect(status().isConflict());
+        mvc.perform(as(get(NOTIFICATIONS).param("size", "1"), client, "CLIENT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].type").value("PARCEL_CANCELLED"))
+                .andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.hasNext").value(true))
+                .andExpect(header().string("X-Correlation-Id", CORRELATION));
+        mvc.perform(as(get(NOTIFICATIONS).param("size", "1").param("page", "1"), client, "CLIENT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].type").value("PARCEL_REGISTERED"))
+                .andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.hasNext").value(false));
+        mvc.perform(as(get(NOTIFICATIONS).param("size", "101"), client, "CLIENT"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(as(get(NOTIFICATIONS).param("page", "-1"), client, "CLIENT"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(as(get(NOTIFICATIONS), otherClient, "CLIENT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    void uniqueEventReferenceKeepsOneNotificationOnPublicationReplay() throws Exception {
+        var parcel = create(client, "notice-replay");
+        UUID id = UUID.fromString(parcel.get("id").asText());
+        long event = jdbc.queryForObject("SELECT id FROM parcel_events WHERE parcel_id = ?", Long.class, id);
+        transaction.executeWithoutResult(tx -> notifications.parcelEvent(client, id,
+                parcel.get("trackingNumber").asText(), event, ParcelStatus.REGISTERED, Instant.now()));
+        assertEquals(1, notificationCount(client));
+    }
+
+    @Test
+    void priceFinalizationRollbackLeavesNoPriceNotification() throws Exception {
+        createTariff("Rollback rate", "10.00", "0", true);
+        String path = PARCELS + "/" + create(client, "notice-price-rollback").get("id").asText();
+        send(put(path + "/details"), operator, "OPERATOR", Map.of("weightKg", "1.500")).andExpect(status().isOk());
+        transaction.executeWithoutResult(tx -> {
+            try {
+                send(put(path + "/delivery-price"), operator, "OPERATOR", DELIVERY_ROUTE).andExpect(status().isOk());
+                assertEquals(2, notificationCount(client));
+                tx.setRollbackOnly();
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            }
+        });
+        assertEquals(1, notificationCount(client));
+        mvc.perform(as(get(path), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryCharge").doesNotExist());
+    }
+
+    private int notificationCount(String recipient) {
+        return jdbc.queryForObject("SELECT count(*) FROM notifications WHERE recipient_account_id = ?",
+                Integer.class, recipient);
     }
 
     private int countEvents(String id) {

@@ -275,6 +275,27 @@ view, where permitted status changes remain explicit operator actions.
 Run the browser logic tests with `node --test src/test/js/*.test.mjs` on Node 24.
 The Maven suite decodes both PNG formats and checks parcel ownership and roles.
 
+## Notification Center
+
+The CLIENT dashboard shows an unread count, recent notifications and a
+paginated inbox. Opening a parcel link loads its details. The inbox supports
+marking one notification or all notifications as read. Refresh runs roughly
+every 30 seconds after the previous request completes and stops on logout.
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /api/v1/notifications?page=0&size=20` | Newest-first page with `items`, `page`, `size` and `hasNext`. |
+| `GET /api/v1/notifications/unread-count` | Returns `unreadCount` for the signed-in account. |
+| `PATCH /api/v1/notifications/{id}/read` | Mark an owned notification as read. Returns 204, or 404 for an unknown ID or another account's notification. |
+| `PATCH /api/v1/notifications/read-all` | Mark the current account's unread notifications as read. Returns 204. |
+
+Notifications start with new parcel operations after Flyway V11. PostgreSQL
+stores registration, status, pickup, delivery, cancellation and finalized
+charge notices in the same transaction as the business operation. A unique
+reference associates each notice with its parcel event or finalized charge.
+Messages use a localization key and structured parameters. The dashboard
+renders them in Kazakh.
+
 ## OpenAPI and diagnostics
 
 Open [Swagger UI](http://localhost:8082/swagger-ui.html) or

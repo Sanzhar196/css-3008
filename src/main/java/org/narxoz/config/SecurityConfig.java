@@ -31,7 +31,8 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET,
                                     "/actuator/health",
                                     "/", "/index.html", "/register.html", "/registration.js", "/auth-form.js",
-                                    "/app.css", "/app.js", "/parcels.js", "/warehouse.js", "/tariffs.js", "/parcel-labels.js", "/parcel-scanning.js", "/camera-scanner.js", "/camera-scanner.js", "/skyline.png",
+                                    "/app.css", "/app.js", "/parcels.js", "/warehouse.js", "/tariffs.js", "/parcel-labels.js", "/parcel-scanning.js", "/camera-scanner.js",
+                                    "/notification-center.js", "/skyline.png",
                                     "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                             .permitAll()
                             // These exact paths are excluded from Actuator and should resolve to 404.
@@ -62,6 +63,10 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/api/v1/facilities").hasAnyRole("OPERATOR", "ADMIN")
                             .requestMatchers(HttpMethod.POST, "/api/v1/facilities").hasRole("ADMIN")
                             .requestMatchers(HttpMethod.PUT, "/api/v1/facilities/{id}").hasRole("ADMIN")
+                            .requestMatchers(HttpMethod.GET, "/api/v1/notifications", "/api/v1/notifications/unread-count")
+                            .hasAnyRole("CLIENT", "OPERATOR", "ADMIN")
+                            .requestMatchers(HttpMethod.PATCH, "/api/v1/notifications/*/read", "/api/v1/notifications/read-all")
+                            .hasAnyRole("CLIENT", "OPERATOR", "ADMIN")
                             .requestMatchers(HttpMethod.GET, "/api/me").hasAnyRole("CLIENT", "OPERATOR", "ADMIN")
                             .anyRequest().denyAll())
                 .exceptionHandling(e -> e

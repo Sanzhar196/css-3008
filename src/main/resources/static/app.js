@@ -4,6 +4,7 @@ import { setupWarehouseAddress } from './warehouse.js';
 import { setupTariffs } from './tariffs.js';
 import { setupParcelLabels } from './parcel-labels.js';
 import { setupParcelScanning } from './parcel-scanning.js';
+import { setupNotificationCenter } from './notification-center.js';
 
 const $ = id => document.getElementById(id);
 const operatorsPath = '/api/v1/admin/operators';
@@ -17,6 +18,10 @@ let accessToken;
 let currentRole;
 const parcelWorkspace = setupParcelWorkspace(api, setupParcelLabels(api));
 const scanning = setupParcelScanning(api, id => {
+  location.hash = 'parcels';
+  return parcelWorkspace.open(id);
+});
+const notifications = setupNotificationCenter(api, id => {
   location.hash = 'parcels';
   return parcelWorkspace.open(id);
 });
@@ -55,6 +60,7 @@ function displayPage(focus = false) {
   }
   $('pageLabel').textContent = active.lastElementChild.textContent;
   tariffs.visit(view.id);
+  notifications.visit(view.id);
   if (view.id !== 'parcel-scan') scanning.clear();
   if (view.id === 'warehouse-address') void warehouseAddress.load();
   else warehouseAddress.clear();
@@ -120,6 +126,8 @@ $('login').addEventListener('submit', async event => {
     $('operatorsLink').hidden = $('facilitiesLink').hidden = $('adminStats').hidden = !admin;
     $('warehouseAddressLink').hidden = $('calculatorLink').hidden = role !== 'ROLE_CLIENT';
     $('tariffsLink').hidden = !admin;
+    $('notificationsLink').hidden = role !== 'ROLE_CLIENT';
+    if (role === 'ROLE_CLIENT') notifications.start();
     $('scanLink').hidden = role !== 'ROLE_OPERATOR';
     parcelWorkspace.start(role);
     if (admin) void loadOperators();
@@ -222,6 +230,7 @@ $('logout').addEventListener('click', () => {
   warehouseAddress.clear();
   tariffs.clear();
   scanning.clear();
+  notifications.stop();
   $('session').hidden = true;
   $('auth').hidden = false;
   $('operatorList').replaceChildren();
