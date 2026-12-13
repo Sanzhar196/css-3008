@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.4.5</version>
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
@@ -17,6 +17,7 @@
 
     <properties>
         <java.version>21</java.version>
+        <postgresql.version>42.7.15</postgresql.version>
     </properties>
 
     <dependencies>
@@ -94,9 +95,12 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <environmentVariables>
+                        <SPRING_FLYWAY_ENABLED>true</SPRING_FLYWAY_ENABLED>
                         <SPRING_DATASOURCE_URL>jdbc:postgresql://127.0.0.1:5435/posttrack_test</SPRING_DATASOURCE_URL>
                         <SPRING_DATASOURCE_USERNAME>posttrack_test_app</SPRING_DATASOURCE_USERNAME>
+                        <!--suppress UnresolvedMavenProperty -->
                         <SPRING_DATASOURCE_PASSWORD>${env.POSTTRACK_TEST_DB_PASSWORD}</SPRING_DATASOURCE_PASSWORD>
+                        <!--suppress UnresolvedMavenProperty -->
                         <POSTTRACK_JWT_SECRET>${env.POSTTRACK_TEST_JWT_SECRET}</POSTTRACK_JWT_SECRET>
                     </environmentVariables>
                     <excludedEnvironmentVariables>

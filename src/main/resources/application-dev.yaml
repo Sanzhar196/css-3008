@@ -1,8 +1,10 @@
 spring:
+  flyway:
+    enabled: false
   datasource:
     url: jdbc:postgresql://127.0.0.1:5434/posttrack
-    username: posttrack_app
-    password: ${POSTTRACK_DB_PASSWORD}
+    username: posttrack_runtime
+    password: ${POSTTRACK_RUNTIME_DB_PASSWORD}
 
 server:
   address: 127.0.0.1

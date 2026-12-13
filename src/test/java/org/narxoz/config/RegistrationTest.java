@@ -204,6 +204,23 @@ class RegistrationTest {
     }
 
     @Test
+    void actuatorInfoRequiresAdminAndSensitiveEndpointsRemainUnexposed() throws Exception {
+        String client = username();
+        accountRequest(REGISTER, client, PASSWORD, null).andExpect(status().isCreated());
+        String clientToken = login(client, PASSWORD);
+        String adminToken = login(ADMIN, ADMIN_PASSWORD);
+
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/info")).andExpect(status().isUnauthorized());
+        mvc.perform(withToken(get("/actuator/info"), clientToken)).andExpect(status().isForbidden());
+        mvc.perform(withToken(get("/actuator/info"), adminToken)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.app.name").value("PostTrack"));
+        for (String endpoint : List.of("env", "metrics", "heapdump")) {
+            mvc.perform(withToken(get("/actuator/" + endpoint), adminToken)).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
     void retiredRoutesAreAbsentFromMvcAndOpenApi() throws Exception {
         String retired = "/api/v1/purchase-requests";
         assertFalse(handlers.getHandlerMethods().keySet().stream()

@@ -24,7 +24,9 @@ PostTrack databases. The university branch and database remain frozen.
 For a first setup, copy `.env.posttrack.example` to `.env.posttrack`, keep
 the file private (`chmod 600 .env.posttrack`), and fill in separate database
 passwords and JWT keys. Generate each key independently with `openssl rand -hex 32`.
-When reusing existing PostgreSQL volumes, keep their database passwords.
+When reusing a PostgreSQL volume, keep its existing administrator password
+(`POSTTRACK_DB_PASSWORD`) and add independent values for
+`POSTTRACK_MIGRATION_DB_PASSWORD` and `POSTTRACK_RUNTIME_DB_PASSWORD`.
 
 ### Run with Docker Compose
 
@@ -41,15 +43,27 @@ The database uses the existing `posttrack-lab1_dev_data` volume. Compose binds
 the UI and API to `127.0.0.1:8082`. Stop a native Spring Boot process listening
 on the same port before starting the app container.
 
-Passwords, JWT keys and optional initial ADMIN credentials enter the container
-at runtime. Once the initial ADMIN can sign in, omit the bootstrap credentials
+The one-shot `db-roles` service uses the cluster administrator `posttrack_app`
+to provision `posttrack_migrator` and `posttrack_runtime`. It transfers only
+PostTrack objects that Flyway needs to manage. The `migrate` service applies
+Flyway and grants the explicit runtime allowlist in
+`src/main/resources/db/permissions/posttrack-runtime.sql`. The application
+receives only the runtime database password. The runtime role cannot create
+schema objects, delete rows, change account roles or modify migration history.
+Keep the database administrator and migration credentials outside the app service.
+For PostgreSQL outside Compose, provision equivalent database roles and run the
+migration entry point with the migration credential before starting the app.
+
+The JWT key and optional initial ADMIN credentials enter the app at runtime. Once the initial ADMIN can sign in, omit the bootstrap credentials
 and run `up -d --wait app` again to apply the environment change.
 To stop only the app, use `docker compose --env-file .env.posttrack -f compose.posttrack.yaml stop app`.
 
 ### Run with Maven
 
 ```sh
+docker compose --env-file .env.posttrack -f compose.posttrack.yaml build app
 docker compose --env-file .env.posttrack -f compose.posttrack.yaml up -d --wait db test-db
+docker compose --env-file .env.posttrack -f compose.posttrack.yaml --profile app run --rm migrate
 set -a
 . ./.env.posttrack
 set +a
@@ -57,7 +71,8 @@ mvn -q verify
 mvn spring-boot:run
 ```
 
-Maven development uses the `dev` profile and PostgreSQL on port `5434`.
+Maven development uses the `dev` profile and PostgreSQL on port `5434` as
+`posttrack_runtime`. Run the migration step again after adding migrations.
 Surefire uses `posttrack_test` on port `5435` and its own signing key.
 GitHub Actions provisions PostgreSQL 16 on that same test port, generates
 job-specific test credentials and runs `mvn -B -ntp verify` with Java 21.
@@ -105,8 +120,10 @@ channel. Complete privileged enrollments before opening registration to others.
 A registration claiming an address never grants staff privileges. There is no
 automatic verification or password reset.
 
-For an existing ADMIN or OPERATOR, connect to the PostTrack database and
-bind the verified address to the original account ID. Confirm the role and
+For an existing ADMIN or OPERATOR, first confirm control of the email address
+with the account holder through a trusted channel. Connect to the main PostTrack
+database using `docker compose --env-file .env.posttrack -f compose.posttrack.yaml exec db psql -X -U posttrack_app -d posttrack`.
+Confirm `SELECT current_database();` returns `posttrack`, then bind the address to the original account ID. Confirm the role and
 identity before running the update. An occupied address fails the unique
 constraint and requires separate identity review. Keep passwords and hashes
 out of the enrollment process.
@@ -118,12 +135,14 @@ BEGIN;
 \prompt 'Verified email address: ' account_email
 UPDATE posttrack_account
 SET email = lower(btrim(:'account_email') COLLATE "C")
-WHERE username = :'account_id' AND role = :'account_role' AND email IS NULL
+WHERE username = :'account_id' AND role = :'account_role' AND active AND email IS NULL
 RETURNING username, role;
 ```
 
 Run `COMMIT;` after checking that the expected single row was returned.
-Use `ROLLBACK;` if the result differs or a constraint fails.
+Use `ROLLBACK;` if the result differs or a constraint fails. After commit, ask the
+account holder to sign in with the enrolled email and the existing password.
+Verify the ADMIN role in the profile. No password or hash is part of enrollment.
 
 On a database without an ADMIN, set `POSTTRACK_ADMIN_EMAIL` and
 `POSTTRACK_ADMIN_PASSWORD` before startup. The password uses the same
@@ -306,7 +325,9 @@ protected endpoints. Role and ownership rules apply to Swagger requests too.
 Before Spring Security runs, the correlation filter accepts a valid
 `X-Correlation-Id` or generates a UUID. The response header, API error body and
 MDC logs share that value. Public health is available at `/actuator/health`.
-Actuator `metrics`, `env` and `heapdump` are disabled for HTTP exposure.
+`GET /actuator/info` requires an ADMIN bearer token. Anonymous requests return
+401 and authenticated non-ADMIN requests return 403. Actuator `metrics`,
+`env` and `heapdump` are excluded from HTTP exposure and return 404.
 
 ## Release
 
