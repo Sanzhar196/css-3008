@@ -179,6 +179,9 @@ public class ParcelService {
     @Transactional
     public ParcelResponse updateDetails(UUID id, ParcelDetails details) {
         ParcelEntity parcel = parcels.lock(id).orElseThrow(ParcelService::missing);
+        if (ParcelStatusPolicy.isClosed(parcel.getStatus())) {
+            throw new InvalidTransition("closed parcel details cannot be changed");
+        }
         facilities.requireActive(details.currentFacilityId(), null);
         facilities.requireActive(details.destinationPickupPointId(), FacilityType.PICKUP_POINT);
         parcel.updateDetails(details);

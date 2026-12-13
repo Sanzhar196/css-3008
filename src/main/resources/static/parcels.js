@@ -51,6 +51,7 @@ const knownErrors = {
   'an assigned destination pickup point is required': 'Алдымен межелі алу пунктін белгілеңіз.',
   'arrival at a pickup point must use the assigned destination pickup point': 'Жөнелтілімге белгіленген алу пунктін таңдаңыз.',
   'the parcel must be at its assigned pickup point before delivery': 'Тапсырар алдында жөнелтілім белгіленген алу пунктіне жетуі керек.',
+  'closed parcel details cannot be changed': 'Жабылған жөнелтілімнің деректерін өзгерту мүмкін емес.',
 };
 const statusErrors = {
   400: 'Енгізілген деректерді тексеріңіз.',
@@ -328,13 +329,17 @@ export function setupParcelWorkspace(api, labels) {
     renderTracking(parcel, history);
     void labels.show(parcel, role !== 'ROLE_CLIENT');
     if (focus) $('parcelDetail').focus();
-    editor.hidden = transition.hidden = !operator;
+    const closed = parcel.status === 'DELIVERED' || parcel.status === 'CANCELLED';
+    editor.hidden = !operator || closed;
+    transition.hidden = !operator;
     if (!editor.hidden) {
       for (const name of ['productName', 'weightKg', 'origin', 'destination']) {
         editor.elements.namedItem(name).value = parcel[name] ?? '';
       }
       facilityOptions(editor.elements.currentFacilityId, parcel.currentFacilityId);
       facilityOptions(editor.elements.destinationPickupPointId, parcel.destinationPickupPointId, 'PICKUP_POINT');
+    }
+    if (operator) {
       $('transitionControls').hidden = !choices?.length;
       $('transitionEmpty').hidden = !choices || choices.length > 0;
       transition.elements.status.replaceChildren(new Option('Мәртебені таңдаңыз', ''),

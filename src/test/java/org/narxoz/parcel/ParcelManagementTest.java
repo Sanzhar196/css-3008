@@ -264,6 +264,7 @@ class ParcelManagementTest {
         update(id, "READY_FOR_PICKUP", null, null).andExpect(status().isOk());
         update(id, "DELIVERED", null, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentFacilityId").value(pickup.toString()));
+        assertClosedDetailsCannotChange(id);
 
         send(put(FACILITIES + "/" + warehouse), "admin-test", "ADMIN",
                 Map.of("name", "Renamed", "city", "Elsewhere", "address", "New address", "active", true))
@@ -293,6 +294,27 @@ class ParcelManagementTest {
         }
         mvc.perform(as(get(PARCELS + "/" + id + "/transitions"), operator, "OPERATOR"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void operatorCannotEditCancelledParcelDetails() throws Exception {
+        String id = create(client, "cancelled-details").get("id").asText();
+        update(id, "CANCELLED", null, null).andExpect(status().isOk());
+
+        assertClosedDetailsCannotChange(id);
+        assertEquals(2, countEvents(id));
+    }
+
+    private void assertClosedDetailsCannotChange(String id) throws Exception {
+        String path = PARCELS + "/" + id;
+        JsonNode before = body(mvc.perform(as(get(path), client, "CLIENT")).andExpect(status().isOk()));
+
+        send(put(path + "/details"), operator, "OPERATOR", Map.of("weightKg", 3, "productName", "Edited"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_TRANSITION"))
+                .andExpect(jsonPath("$.correlationId").value(CORRELATION));
+
+        assertEquals(before, body(mvc.perform(as(get(path), client, "CLIENT")).andExpect(status().isOk())));
     }
 
     @Test

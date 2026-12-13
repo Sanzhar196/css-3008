@@ -17,6 +17,11 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Run JavaScript tests
+        run: node --test src/test/js/*.test.mjs
       - name: Verify against isolated PostgreSQL 16
         shell: bash
         run: |
@@ -46,3 +51,5 @@ jobs:
           done
           echo 'Isolated PostgreSQL test database did not become healthy.' >&2
           exit 1
+      - name: Smoke test with the restricted runtime database role
+        run: bash ops/posttrack-runtime-smoke.sh

@@ -28,6 +28,10 @@ public final class ParcelStatusPolicy {
         return TRANSITIONS.get(from).contains(to);
     }
 
+    static boolean isClosed(ParcelStatus status) {
+        return TRANSITIONS.get(status).isEmpty();
+    }
+
     static List<ParcelStatus> allowedAfter(ParcelStatus from) {
         return Arrays.stream(ParcelStatus.values()).filter(to -> allows(from, to)).toList();
     }
