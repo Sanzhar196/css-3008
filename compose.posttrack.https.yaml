@@ -1,0 +1,44 @@
+services:
+  app:
+    ports: !reset []
+    environment:
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES: '172\.31\.241\.2'
+      SERVER_TOMCAT_REMOTEIP_REMOTEIPHEADER: X-Forwarded-For
+      SERVER_TOMCAT_REMOTEIP_PROTOCOLHEADER: X-Forwarded-Proto
+      SERVER_TOMCAT_REMOTEIP_PORTHEADER: X-Forwarded-Port
+      SERVER_TOMCAT_REDIRECTCONTEXTROOT: "false"
+    networks:
+      - default
+      - edge
+
+  db:
+    ports: !reset []
+
+  proxy:
+    profiles: [app]
+    image: caddy:2-alpine
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8083:8083"
+      - "127.0.0.1:8443:8443"
+    networks:
+      edge:
+        ipv4_address: 172.31.241.2
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy_data:/data
+      - proxy_config:/config
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.31.241.0/28
+          ip_range: 172.31.241.8/29
+
+volumes:
+  proxy_data:
+  proxy_config:

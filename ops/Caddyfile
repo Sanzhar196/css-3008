@@ -1,0 +1,16 @@
+{
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+http://localhost:8083 {
+	redir https://localhost:8443{uri} 308
+}
+
+https://localhost:8443 {
+	tls internal
+	reverse_proxy app:8082 {
+		header_up -Forwarded
+		header_up X-Forwarded-Port 8443
+	}
+}

@@ -281,6 +281,8 @@ class RegistrationTest {
         }
         mvc.perform(get("/assets/nonexistent.js")).andExpect(status().isNotFound());
         mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/")).andExpect(header().exists("Content-Security-Policy-Report-Only"))
+                .andExpect(header().doesNotExist("Content-Security-Policy"));
     }
 
     @Test

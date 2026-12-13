@@ -73,6 +73,36 @@ The JWT key and optional initial ADMIN credentials enter the app at runtime. Onc
 and run `up -d --wait app` again to apply the environment change.
 To stop only the app, use `docker compose --env-file .env.posttrack -f compose.posttrack.yaml stop app`.
 
+### Local HTTPS and reverse proxy
+
+Use a separate Compose project to try HTTPS with a dedicated database volume.
+Set the PostTrack database passwords and JWT key in a private env file. For a
+fresh database, also provide the initial ADMIN email and password and remove
+those bootstrap values once the first login works.
+
+```sh
+docker compose -p posttrack-https --env-file .env.posttrack \
+  -f compose.posttrack.yaml -f compose.posttrack.https.yaml up -d --build --wait proxy
+docker compose -p posttrack-https --env-file .env.posttrack \
+  -f compose.posttrack.yaml -f compose.posttrack.https.yaml \
+  cp proxy:/data/caddy/pki/authorities/local/root.crt /tmp/posttrack-local-ca.crt
+curl --cacert /tmp/posttrack-local-ca.crt https://localhost:8443/actuator/health
+```
+
+Open `https://localhost:8443/`. HTTP on `http://localhost:8083/` redirects to
+HTTPS and keeps the path and query. Caddy issues a local certificate. Use the
+exported root certificate with clients for this local environment. The HTTPS
+overlay publishes only the proxy, on loopback. The app and its database use the
+Docker network. Tomcat accepts forwarded client IP, scheme and port only from
+the proxy's exact address on that network. Caddy sets the forwarded headers
+from the connection and removes the incoming `Forwarded` header.
+
+The application returns `Content-Security-Policy-Report-Only`. Check the browser's
+developer console for violations. The policy does not block resources and does
+not send reports to an external collector. Before a public deployment, use a
+real hostname and publicly trusted certificate, review the proxy's exposure and
+client IP handling, and review the CSP reports before enforcing the policy.
+
 ### Run with Maven
 
 ```sh
