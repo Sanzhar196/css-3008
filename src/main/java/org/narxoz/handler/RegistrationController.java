@@ -5,59 +5,50 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.narxoz.config.RegistrationUsers;
-import org.springframework.context.annotation.Profile;
+import org.narxoz.config.AccountUsers;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 @RestController
-@Profile(RegistrationUsers.PROFILE)
 public class RegistrationController {
-    private final RegistrationUsers users;
+    private final AccountUsers users;
 
-    public RegistrationController(RegistrationUsers users) {
+    public RegistrationController(AccountUsers users) {
         this.users = users;
     }
 
     @PostMapping("/api/v1/auth/register")
-    @Operation(summary = "Create a CLERK account")
+    @Operation(summary = "Create a CLIENT account")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Account created",
-                    content = @Content(schema = @Schema(implementation = RegistrationResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Invalid username or password",
+                    content = @Content(schema = @Schema(implementation = AccountUsers.Account.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid account details or password",
                     content = @Content(schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "409", description = "Username unavailable",
+            @ApiResponse(responseCode = "409", description = "Email unavailable",
                     content = @Content(schema = @Schema(implementation = ApiError.class)))
     })
-    public ResponseEntity<?> register(@Valid @RequestBody RegistrationRequest body, HttpServletRequest request) {
-        String password = body.password();
-        if (password.codePointCount(0, password.length()) < 8) {
+    public ResponseEntity<?> register(@Valid @RequestBody RegistrationRequest body) {
+        String problem = body.passwordProblem();
+        if (problem != null) {
             return ResponseEntity.badRequest()
-                    .body(new ApiError("VALIDATION", "password must contain at least 8 characters",
-                            Correlation.of(request)));
+                    .body(new ApiError("VALIDATION", problem, Correlation.current()));
         }
-        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            return ResponseEntity.badRequest()
-                    .body(new ApiError("VALIDATION", "password must not exceed 72 UTF-8 bytes",
-                            Correlation.of(request)));
-        }
-
-        var username = users.register(body.username(), password);
-        if (username.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(new ApiError("DUPLICATE", "username is not available", Correlation.of(request)));
-        }
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new RegistrationResponse(username.get(), RegistrationUsers.ROLE));
+        return created(users.register(profile(body), body.password()));
     }
 
-    public record RegistrationResponse(String username, String role) {}
+    static AccountUsers.Profile profile(RegistrationRequest body) {
+        return new AccountUsers.Profile(body.firstName(), body.lastName(), body.email(), body.phone());
+    }
+
+    static ResponseEntity<?> created(Optional<AccountUsers.Account> account) {
+        return account.<ResponseEntity<?>>map(value -> ResponseEntity.status(HttpStatus.CREATED).body(value))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(new ApiError("DUPLICATE", "email is not available", Correlation.current())));
+    }
 }

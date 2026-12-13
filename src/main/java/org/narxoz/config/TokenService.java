@@ -21,7 +21,7 @@ public class TokenService {
         this.props = props;
     }
 
-    public IssuedToken issue(String username, Collection<String> roles) {
+    public IssuedToken issue(String username, Collection<String> roles, long tokenVersion) {
         Instant now = Instant.now();
         List<String> names = roles.stream()
                 .map(r -> r.startsWith("ROLE_") ? r.substring("ROLE_".length()) : r)
@@ -32,6 +32,7 @@ public class TokenService {
                 .issuedAt(now)
                 .expiresAt(now.plus(props.ttl()))
                 .claim("roles", names)
+                .claim("ver", tokenVersion)
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

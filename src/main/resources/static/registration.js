@@ -1,13 +1,15 @@
+import { apiMessage, note, setBusy } from './parcels.js';
+import { accountPayload, setupAuthForm } from './auth-form.js';
+
 const form = document.getElementById('register');
-const username = document.getElementById('newUsername');
-const password = document.getElementById('newPassword');
-const result = document.getElementById('registrationResult');
-const submit = form.querySelector('button[type="submit"]');
+setupAuthForm(form);
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  submit.disabled = true;
-  result.hidden = true;
+  const data = accountPayload(form, 'registrationResult');
+  if (!data) return;
+  const done = setBusy(event.submitter, 'Тіркелуде…');
+  note('registrationResult', '');
 
   try {
     const response = await fetch('/api/v1/auth/register', {
@@ -16,21 +18,18 @@ form.addEventListener('submit', async event => {
         'Content-Type': 'application/json',
         'X-Correlation-Id': crypto.randomUUID(),
       },
-      body: JSON.stringify({ username: username.value, password: password.value }),
+      body: JSON.stringify(data),
     });
-    const body = await response.json();
-    const message = response.ok
-      ? { ...body, message: 'Account created. Return to sign in with your new username.' }
-      : body;
-    result.textContent = JSON.stringify({ ...message, httpStatus: response.status }, null, 2);
-
+    const body = await response.json().catch(() => null);
     if (response.ok) {
       form.reset();
+      note('registrationResult', 'Аккаунт ашылды. Электрондық поштаңызбен кіріңіз.');
+    } else {
+      note('registrationResult', apiMessage(response, body), 'error');
     }
   } catch {
-    result.textContent = 'Could not complete registration. Check the connection and try again.';
+    note('registrationResult', 'Тіркелу аяқталмады. Байланысты тексеріп, қайта көріңіз.', 'error');
   } finally {
-    result.hidden = false;
-    submit.disabled = false;
+    done();
   }
 });

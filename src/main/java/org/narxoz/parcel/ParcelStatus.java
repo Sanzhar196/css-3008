@@ -1,0 +1,6 @@
+package org.narxoz.parcel;
+
+public enum ParcelStatus {
+    REGISTERED, AT_WAREHOUSE, IN_TRANSIT, CUSTOMS, AT_DESTINATION,
+    READY_FOR_PICKUP, DELIVERED, CANCELLED
+}

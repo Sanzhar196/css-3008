@@ -1,15 +1,13 @@
 package org.narxoz.handler;
 
-import jakarta.validation.constraints.NotBlank;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.lang.NonNull;
 
-public record LoginRequest(
-        @NotBlank(message = "must not be blank") String username,
-        @NotBlank(message = "must not be blank") String password) {
+public record LoginRequest(String email, @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String password) {
 
     @Override
     @NonNull
     public String toString() {
-        return "LoginRequest[username=" + username + ", password=***]";
+        return "LoginRequest[redacted]";
     }
 }

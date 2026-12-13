@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TokenServiceTest {
 
     private static final String SECRET = "test-secret-with-at-least-32-bytes!!";
-    private static final String ISSUER = "purchase-requests";
+    private static final String ISSUER = "posttrack";
 
     private final JwtConfig config = new JwtConfig();
     private final JwtProperties props = new JwtProperties(SECRET, ISSUER, Duration.ofMinutes(15));
@@ -33,12 +33,12 @@ class TokenServiceTest {
 
     @Test
     void issuedTokenCanBeReadBack() {
-        TokenService.IssuedToken issued = tokens.issue("manager", List.of("ROLE_MANAGER"));
+        TokenService.IssuedToken issued = tokens.issue("admin", List.of("ROLE_ADMIN"), 0);
 
         Jwt jwt = config.jwtDecoder(key, props).decode(issued.value());
 
-        assertEquals("manager", jwt.getSubject());
-        assertEquals(List.of("MANAGER"), jwt.getClaimAsStringList("roles"));
+        assertEquals("admin", jwt.getSubject());
+        assertEquals(List.of("ADMIN"), jwt.getClaimAsStringList("roles"));
         assertEquals(ISSUER, jwt.getClaimAsString("iss"));
         Instant expiresAt = jwt.getExpiresAt();
         assertNotNull(expiresAt, "JWT must contain an expiration time");
@@ -50,7 +50,16 @@ class TokenServiceTest {
     void tokenFromAnotherProductIsRejected() {
         JwtProperties otherProduct = new JwtProperties(SECRET, "helpdesk", props.ttl());
         var issued = new TokenService(config.jwtEncoder(key), otherProduct)
-                .issue("manager", List.of("ROLE_MANAGER"));
+                .issue("admin", List.of("ROLE_ADMIN"), 0);
+
+        assertThrows(JwtException.class, () -> config.jwtDecoder(key, props).decode(issued.value()));
+    }
+
+    @Test
+    void tokenSignedByAnotherKeyIsRejectedEvenWithPostTrackIssuer() {
+        JwtProperties otherKey = new JwtProperties("another-test-key-with-at-least-32-characters", ISSUER, props.ttl());
+        var issued = new TokenService(config.jwtEncoder(config.jwtKey(otherKey)), otherKey)
+                .issue("admin", List.of("ROLE_ADMIN"), 0);
 
         assertThrows(JwtException.class, () -> config.jwtDecoder(key, props).decode(issued.value()));
     }
@@ -59,7 +68,7 @@ class TokenServiceTest {
     @ValueSource(booleans = {true, false})
     void expiredOrMissingExpiryIsRejected(boolean includeExpiration) {
         Instant now = Instant.now();
-        var claims = JwtClaimsSet.builder().issuer(ISSUER).subject("manager").issuedAt(now.minusSeconds(901));
+        var claims = JwtClaimsSet.builder().issuer(ISSUER).subject("admin").issuedAt(now.minusSeconds(901));
         if (includeExpiration) {
             claims.expiresAt(now.minusSeconds(1));
         }
@@ -90,7 +99,7 @@ class TokenServiceTest {
         JwtProperties minimum = new JwtProperties(character.repeat(32), ISSUER, ttl);
         SecretKey jwtKey = config.jwtKey(minimum);
         var issuer = new TokenService(config.jwtEncoder(jwtKey), minimum);
-        var issued = issuer.issue("manager", List.of("ROLE_MANAGER"));
-        assertEquals("manager", config.jwtDecoder(jwtKey, minimum).decode(issued.value()).getSubject());
+        var issued = issuer.issue("admin", List.of("ROLE_ADMIN"), 0);
+        assertEquals("admin", config.jwtDecoder(jwtKey, minimum).decode(issued.value()).getSubject());
     }
 }

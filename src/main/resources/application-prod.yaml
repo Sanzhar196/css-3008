@@ -1,11 +1,5 @@
 spring:
   datasource:
-    url: ${CSS_DB_URL}
-    username: ${CSS_DB_USER}
-    password: ${CSS_DB_PASSWORD}
-
-app:
-  downstream:
-    base-url: ${CSS_DOWNSTREAM_URL}
-  jwt:
-    secret: ${CSS_JWT_SECRET}
+    url: ${POSTTRACK_DB_URL}
+    username: ${POSTTRACK_DB_USER}
+    password: ${POSTTRACK_DB_PASSWORD}

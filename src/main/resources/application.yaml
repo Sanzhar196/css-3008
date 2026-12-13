@@ -11,11 +11,16 @@ spring:
     enabled: true
 
 server:
+  port: ${PORT:8080}
   error:
     include-stacktrace: never
     include-message: never
     include-binding-errors: never
     include-exception: false
+
+logging:
+  pattern:
+    level: "%5p correlationId=%X{correlationId:-}"
 
 management:
   endpoints:
@@ -24,6 +29,10 @@ management:
         include:
           - health
           - info
+        exclude:
+          - env
+          - metrics
+          - heapdump
   endpoint:
     health:
       show-details: never
@@ -33,11 +42,13 @@ management:
 
 info:
   app:
-    name: Purchase Requests
+    name: PostTrack
 
 app:
-  downstream:
-    timeout: 2s
+  login:
+    max-failures: ${POSTTRACK_LOGIN_MAX_FAILURES:10}
+    window: ${POSTTRACK_LOGIN_WINDOW:PT5M}
   jwt:
-    issuer: purchase-requests
+    issuer: posttrack
+    secret: ${POSTTRACK_JWT_SECRET}
     ttl: 15m

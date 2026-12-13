@@ -1,18 +1,13 @@
 package org.narxoz.handler;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import java.util.UUID;
+import org.slf4j.MDC;
 
 final class Correlation {
     private Correlation() {
     }
 
-    static String of(HttpServletRequest req) {
-        String id = req.getHeader("X-Correlation-Id");
-        if (id == null || id.isBlank()) {
-            return UUID.randomUUID().toString();
-        }
-        return id;
+    static String current() {
+        String id = MDC.get("correlationId");
+        return id == null || id.isBlank() ? "missing" : id;
     }
 }

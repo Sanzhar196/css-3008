@@ -1,0 +1,8 @@
+target
+.git
+.idea
+.env*
+*.md
+
+# The runtime image uses the production profile and runtime environment.
+src/main/resources/application-dev.yaml

@@ -1,0 +1,48 @@
+name: PostTrack CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Verify against isolated PostgreSQL 16
+        shell: bash
+        run: |
+          export POSTTRACK_TEST_DB_PASSWORD="$(openssl rand -hex 32)"
+          export POSTTRACK_TEST_JWT_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$POSTTRACK_TEST_DB_PASSWORD"
+          echo "::add-mask::$POSTTRACK_TEST_JWT_SECRET"
+          export POSTGRES_PASSWORD="$POSTTRACK_TEST_DB_PASSWORD"
+
+          db_container="$(docker run --detach --rm \
+            --publish 127.0.0.1:5435:5432 \
+            --env POSTGRES_DB=posttrack_test \
+            --env POSTGRES_USER=posttrack_test_app \
+            --env POSTGRES_PASSWORD \
+            --health-cmd 'pg_isready -h 127.0.0.1 -U posttrack_test_app -d posttrack_test' \
+            --health-interval 2s --health-timeout 3s --health-retries 20 \
+            postgres:16)"
+          trap 'docker stop "$db_container" >/dev/null' EXIT
+          unset POSTGRES_PASSWORD
+
+          for attempt in {1..40}; do
+            if [[ "$(docker inspect --format '{{.State.Health.Status}}' "$db_container")" == healthy ]]; then
+              mvn -B -ntp verify
+              exit
+            fi
+            sleep 2
+          done
+          echo 'Isolated PostgreSQL test database did not become healthy.' >&2
+          exit 1
