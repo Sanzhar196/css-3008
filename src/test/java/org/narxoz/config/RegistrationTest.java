@@ -273,9 +273,11 @@ class RegistrationTest {
     }
 
     @Test
-    void registrationPageAndScriptAreAvailableWithoutProfile() throws Exception {
-        mvc.perform(get("/register.html")).andExpect(status().isOk());
-        mvc.perform(get("/registration.js")).andExpect(status().isOk());
+    void loginAndRegistrationAssetsArePublic() throws Exception {
+        for (String asset : List.of("/", "/register.html", "/app.js", "/registration.js",
+                "/api-session.js", "/ui.js", "/parcel-status.js")) {
+            mvc.perform(get(asset)).andExpect(status().isOk());
+        }
     }
 
     @Test

@@ -1,11 +1,8 @@
-import { apiMessage, formatKzt, note, statusLabels } from './parcels.js';
+import { $, apiMessage, formatDateTime, formatKzt, note } from './ui.js';
+import { statusLabels } from './parcel-status.js';
 import { parcelHash } from './router.js';
 
-const $ = id => document.getElementById(id);
 const path = '/api/v1/notifications';
-const date = new Intl.DateTimeFormat('kk-KZ', {
-  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-});
 const headings = {
   'parcel.registered': 'Жөнелтілім тіркелді',
   'parcel.status.changed': 'Жөнелтілім мәртебесі жаңарды',
@@ -102,7 +99,7 @@ export function setupNotificationCenter(api) {
       state.textContent = item.read ? 'Оқылған' : 'Оқылмаған';
       const time = document.createElement('time');
       time.dateTime = item.createdAt;
-      time.textContent = date.format(new Date(item.createdAt));
+      time.textContent = formatDateTime(item.createdAt);
       const link = document.createElement('a');
       link.href = parcelHash(item.parcelId);
       link.textContent = 'Жөнелтілімді ашу';

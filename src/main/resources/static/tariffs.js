@@ -1,15 +1,11 @@
-import { apiMessage, formatKzt, note, setBusy } from './parcels.js';
+import { jsonRequest } from './api-session.js';
+import { $, apiMessage, formatKzt, note, setBusy } from './ui.js';
 
-const $ = id => document.getElementById(id);
 const path = '/api/v1/delivery-tariffs';
 
 function readRoute(form) {
   const { originCountry, destinationCountry } = form.elements;
   return { originCountry: originCountry.value.trim(), destinationCountry: destinationCountry.value.trim() };
-}
-
-function payload(method, data) {
-  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
 }
 
 export function setupTariffs(api) {
@@ -49,7 +45,7 @@ export function setupTariffs(api) {
     const revision = ++quoteRevision;
     const done = setBusy(event.submitter, 'Есептелуде…');
     try {
-      const result = await request(path + '/quote', payload('POST', {
+      const result = await request(path + '/quote', jsonRequest('POST', {
         route: readRoute(quoteForm), weightKg: quoteForm.elements.weightKg.value,
       }), 'quoteFeedback', () => quoteRevision === revision);
       if (!result || quoteRevision !== revision) return;
@@ -121,7 +117,7 @@ export function setupTariffs(api) {
     const done = setBusy(event.submitter, 'Сақталуда…');
     note('tariffFeedback', '');
     try {
-      const saved = await request(id ? `${path}/${id}` : path, payload(id ? 'PUT' : 'POST', {
+      const saved = await request(id ? `${path}/${id}` : path, jsonRequest(id ? 'PUT' : 'POST', {
         name: tariffForm.elements.namedItem('name').value, route: readRoute(tariffForm),
         pricePerKg: pricePerKg.value, minimumCharge: minimumCharge.value, currency: 'KZT', active: active.checked,
       }), 'tariffFeedback');

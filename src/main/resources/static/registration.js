@@ -1,7 +1,8 @@
-import { apiMessage, note, setBusy } from './parcels.js';
+import { jsonRequest } from './api-session.js';
+import { $, apiMessage, note, setBusy } from './ui.js';
 import { accountPayload, setupAuthForm } from './auth-form.js';
 
-const form = document.getElementById('register');
+const form = $('register');
 setupAuthForm(form);
 
 form.addEventListener('submit', async event => {
@@ -12,14 +13,8 @@ form.addEventListener('submit', async event => {
   note('registrationResult', '');
 
   try {
-    const response = await fetch('/api/v1/auth/register', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Correlation-Id': crypto.randomUUID(),
-      },
-      body: JSON.stringify(data),
-    });
+    const response = await fetch('/api/v1/auth/register',
+      jsonRequest('POST', data, { 'X-Correlation-Id': crypto.randomUUID() }));
     const body = await response.json().catch(() => null);
     if (response.ok) {
       form.reset();

@@ -1,3 +1,11 @@
+export function jsonRequest(method, data, headers) {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(data),
+  };
+}
+
 export function createApiSession(onExpired, send = fetch) {
   let current;
 

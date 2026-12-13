@@ -1,92 +1,12 @@
+import { jsonRequest } from './api-session.js';
+import { statusLabels } from './parcel-status.js';
 import { parcelHash } from './router.js';
+import { $, apiMessage, formatDateTime, formatKzt, note, setBusy } from './ui.js';
 
 const parcelsPath = '/api/v1/parcels';
 const facilitiesPath = '/api/v1/facilities';
-const $ = id => document.getElementById(id);
 
-export const statusLabels = {
-  REGISTERED: 'Тіркелді',
-  AT_WAREHOUSE: 'Қоймада',
-  IN_TRANSIT: 'Жолда',
-  CUSTOMS: 'Кеденде',
-  AT_DESTINATION: 'Межелі жерге жетті',
-  READY_FOR_PICKUP: 'Алып кетуге дайын',
-  DELIVERED: 'Тапсырылды',
-  CANCELLED: 'Күші жойылды',
-};
 const deliverySteps = ['REGISTERED', 'AT_WAREHOUSE', 'IN_TRANSIT', 'AT_DESTINATION', 'READY_FOR_PICKUP', 'DELIVERED'];
-const trackingDate = new Intl.DateTimeFormat('kk-KZ', {
-  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-});
-
-export function note(id, message, tone = 'info') {
-  const element = $(id);
-  element.textContent = message;
-  element.dataset.tone = tone;
-  element.hidden = !message;
-}
-
-const knownErrors = {
-  'invalid PostTrack tracking number': 'PostTrack трек-нөмірін дұрыс енгізіңіз.',
-  'parcel not found': 'Жөнелтілім табылмады.',
-  'no active tariff for route': 'Бұл маршрут үшін белсенді тариф жоқ.',
-  'an active tariff already exists for route': 'Бұл маршрут үшін белсенді тариф бар.',
-  'delivery price already finalized for another route': 'Жеткізу құны басқа маршрут үшін бекітілген.',
-  'delivery price requires a weighed parcel that has not been cancelled': 'Құнды бекіту үшін жөнелтілімнің салмағы сақталуы және жөнелтілім белсенді болуы керек.',
-  'invalid customer code': 'Клиент кодын PT- және 10 сан пішімінде енгізіңіз.',
-  'client not found': 'Осы кодпен белсенді клиент табылмады.',
-  'warehouse address requires a warehouse': 'Мекенжай деректерін қоймаға ғана қосуға болады.',
-  'default Chinese warehouse needs a complete address': 'Белсенді Қытай қоймасының барлық мекенжай дерегін толтырыңыз. Пошта индексі 6 саннан тұрады.',
-  'email is not available': 'Бұл электрондық пошта тіркелген.',
-  'invalid credentials': 'Электрондық пошта немесе құпиясөз қате.',
-  'password confirmation does not match': 'Құпиясөздер сәйкес келмейді.',
-  'password must not exceed 72 UTF-8 bytes': 'Құпиясөз UTF-8 бойынша 72 байттан аспауы керек.',
-  'password must contain at least 12 characters': 'Құпиясөз кемінде 12 таңбадан тұруы керек.',
-  'password needs uppercase, lowercase, a digit and a special character': 'Құпиясөзге бас әріп, кіші әріп, сан және арнайы таңба енгізіңіз.',
-  'phone must be a Kazakhstan number': 'Қазақстан нөмірін +7 пішімінде енгізіңіз.',
-  'marketplace tracking number is already registered': 'Бұл маркетплейс трек-нөмірі бұрын тіркелген.',
-  'client must exist and be active': 'Белсенді клиент табылмады.',
-  'facility code is already registered': 'Бұл нысан коды бұрын тіркелген.',
-  'facility must exist and be active': 'Белсенді нысанды таңдаңыз.',
-  'facility must be a warehouse': 'Қойма түріндегі нысанды таңдаңыз.',
-  'destination facility must be a pickup point': 'Межелі нысан алу пункті болуы керек.',
-  'an assigned destination pickup point is required': 'Алдымен межелі алу пунктін белгілеңіз.',
-  'arrival at a pickup point must use the assigned destination pickup point': 'Жөнелтілімге белгіленген алу пунктін таңдаңыз.',
-  'the parcel must be at its assigned pickup point before delivery': 'Тапсырар алдында жөнелтілім белгіленген алу пунктіне жетуі керек.',
-  'closed parcel details cannot be changed': 'Жабылған жөнелтілімнің деректерін өзгерту мүмкін емес.',
-};
-const statusErrors = {
-  400: 'Енгізілген деректерді тексеріңіз.',
-  401: 'Кіру деректерін тексеріңіз немесе аккаунтқа қайта кіріңіз.',
-  403: 'Бұл әрекетке рұқсатыңыз жоқ.',
-  404: 'Сұралған жазба табылмады.',
-  409: 'Сұрау жазбаның ағымдағы күйіне сәйкес келмейді.',
-  429: 'Кіру әрекеттері тым көп. Біраз уақыттан кейін қайта көріңіз.',
-  503: 'Қызмет уақытша қолжетімсіз.',
-};
-
-export function apiMessage(response, body) {
-  const message = knownErrors[body?.message]
-    ?? (body?.code === 'INVALID_TRANSITION' ? 'Бұл мәртебеге ауысуға рұқсат жоқ.' : statusErrors[response.status])
-    ?? 'Сұрауды орындау мүмкін болмады.';
-  return `${message} (HTTP ${response.status})${body?.correlationId ? ` · Сұрау ID: ${body.correlationId}` : ''}`;
-}
-
-export function setBusy(button, label) {
-  if (!button) return () => {};
-  const original = button.textContent;
-  button.disabled = true;
-  button.textContent = label;
-  return () => {
-    button.textContent = original;
-    button.disabled = false;
-  };
-}
-
-const kzt = new Intl.NumberFormat('kk-KZ', { style: 'currency', currency: 'KZT',
-  minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const formatKzt = amount => kzt.format(String(amount));
-
 export function setupParcelWorkspace(api, labels) {
   const registration = $('parcelRegister');
   const lookup = $('parcelClientLookup');
@@ -134,14 +54,6 @@ export function setupParcelWorkspace(api, labels) {
       if (!current.signal.aborted && isCurrent()) note(feedback, 'PostTrack қызметіне қосылу мүмкін болмады.', 'error');
       return null;
     }
-  }
-
-  function payload(method, data) {
-    return {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    };
   }
 
   async function loadStats() {
@@ -246,7 +158,7 @@ export function setupParcelWorkspace(api, labels) {
       title.textContent = statusLabels[event.toStatus];
       const time = document.createElement('time');
       time.dateTime = event.occurredAt;
-      time.textContent = trackingDate.format(new Date(event.occurredAt));
+      time.textContent = formatDateTime(event.occurredAt);
       const location = document.createElement('span');
       location.textContent = event.facilityLocation ?? 'Нысан көрсетілмеген';
       item.append(title, time, location);
@@ -307,7 +219,7 @@ export function setupParcelWorkspace(api, labels) {
       ['Өлшенген салмақ', parcel.weightKg == null ? 'Өлшеу күтілуде' : `${parcel.weightKg} кг`],
       ['Жөнелтілген жер', parcel.origin],
       ['Межелі жер', parcel.destination],
-      ['Соңғы жаңарту', trackingDate.format(new Date(parcel.updatedAt))],
+      ['Соңғы жаңарту', formatDateTime(parcel.updatedAt)],
     ];
     const charge = parcel.deliveryCharge;
     fields.push(['Жеткізу құны', charge ? formatKzt(charge.amount) : 'Әлі бекітілмеген']);
@@ -504,7 +416,7 @@ export function setupParcelWorkspace(api, labels) {
     const path = operator ? parcelsPath + '/on-behalf' : parcelsPath;
     note('parcelFeedback', '');
     try {
-      const parcel = await request(path, payload('POST', body));
+      const parcel = await request(path, jsonRequest('POST', body));
       if (!parcel) return;
       registration.reset();
       clearClientLookup();
@@ -531,7 +443,7 @@ export function setupParcelWorkspace(api, labels) {
     if (details.weightKg !== null) details.weightKg = Number(details.weightKg);
     note('detailFeedback', '');
     try {
-      const updated = await request(`${parcelsPath}/${id}/details`, payload('PUT', details), 'detailFeedback');
+      const updated = await request(`${parcelsPath}/${id}/details`, jsonRequest('PUT', details), 'detailFeedback');
       if (!updated || detailId !== id) return;
       note('detailFeedback', 'Жөнелтілім деректері сақталды.');
       await Promise.all([loadParcels(), loadDetail(id)]);
@@ -546,7 +458,7 @@ export function setupParcelWorkspace(api, labels) {
     const id = detailId;
     const currentSession = session;
     const { status, facilityId } = transition.elements;
-    const options = payload('PUT', { status: status.value, facilityId: facilityId.disabled ? null : facilityId.value || null });
+    const options = jsonRequest('PUT', { status: status.value, facilityId: facilityId.disabled ? null : facilityId.value || null });
     if (pendingTransition?.id !== id || pendingTransition?.body !== options.body) {
       pendingTransition = { id, body: options.body, key: crypto.randomUUID() };
     }
@@ -572,7 +484,7 @@ export function setupParcelWorkspace(api, labels) {
     const done = setBusy(event.submitter, 'Бекітілуде…');
     note('priceFeedback', '');
     try {
-      const updated = await request(`${parcelsPath}/${id}/delivery-price`, payload('PUT', route), 'priceFeedback');
+      const updated = await request(`${parcelsPath}/${id}/delivery-price`, jsonRequest('PUT', route), 'priceFeedback');
       if (!updated || session !== current || detailId !== id) return;
       note('parcelFeedback', 'Жеткізу құны бекітілді.');
       await loadDetail(id);
@@ -594,7 +506,7 @@ export function setupParcelWorkspace(api, labels) {
     if (editingFacility) body.active = facilityForm.elements.active.checked;
     const done = setBusy(event.submitter, 'Сақталуда…');
     try {
-      const result = await request(path, payload(editingFacility ? 'PUT' : 'POST', body), 'facilityFeedback');
+      const result = await request(path, jsonRequest(editingFacility ? 'PUT' : 'POST', body), 'facilityFeedback');
       if (!result) return;
       note('facilityFeedback', 'Нысан сақталды.');
       editFacility();

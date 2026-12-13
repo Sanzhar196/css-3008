@@ -1,14 +1,14 @@
-import { apiMessage, note, setBusy, setupParcelWorkspace } from './parcels.js';
+import { $, apiMessage, note, setBusy } from './ui.js';
+import { setupParcelWorkspace } from './parcels.js';
 import { accountPayload, setupAuthForm } from './auth-form.js';
 import { setupWarehouseAddress } from './warehouse.js';
 import { setupTariffs } from './tariffs.js';
 import { setupParcelLabels } from './parcel-labels.js';
 import { setupParcelScanning } from './parcel-scanning.js';
 import { setupNotificationCenter } from './notification-center.js';
-import { createApiSession } from './api-session.js';
+import { createApiSession, jsonRequest } from './api-session.js';
 import { canVisit, resolveRoute } from './router.js';
 
-const $ = id => document.getElementById(id);
 const operatorsPath = '/api/v1/admin/operators';
 const roles = {
   ROLE_CLIENT: ['Клиент', 'Өз жөнелтілімдеріңізді тіркеп, жеткізу барысын бақылаңыз.'],
@@ -26,10 +26,6 @@ const warehouseAddress = setupWarehouseAddress(api);
 const tariffs = setupTariffs(api);
 setupAuthForm($('login'));
 setupAuthForm($('createOperator'));
-
-function json(method, data) {
-  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
-}
 
 function collapseMenu() {
   $('workspaceNav').classList.remove('is-open');
@@ -80,7 +76,7 @@ $('login').addEventListener('submit', async event => {
   const done = setBusy(button, 'Кіру орындалуда…');
   note('loginFeedback', '');
   try {
-    const loggedIn = await api('/api/v1/auth/login', { ...json('POST', {
+    const loggedIn = await api('/api/v1/auth/login', { ...jsonRequest('POST', {
       email: $('email').value,
       password: $('password').value,
     }), authenticated: false });
@@ -172,7 +168,7 @@ async function loadOperators() {
       const done = setBusy(toggle, 'Сақталуда…');
       try {
         const updated = await adminRequest(`${operatorsPath}/${encodeURIComponent(operator.username)}`,
-          json('PATCH', { active: !operator.active }));
+          jsonRequest('PATCH', { active: !operator.active }));
         if (updated) {
           note('operatorFeedback', 'Оператор күйі жаңартылды.');
           await loadOperators();
@@ -205,7 +201,7 @@ $('createOperator').addEventListener('submit', async event => {
   const done = setBusy(event.submitter, 'Қосылуда…');
   note('operatorFeedback', '');
   try {
-    const created = await adminRequest(operatorsPath, json('POST', data));
+    const created = await adminRequest(operatorsPath, jsonRequest('POST', data));
     if (created) {
       form.reset();
       note('operatorFeedback', 'Оператор қосылды.');

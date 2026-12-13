@@ -5,13 +5,27 @@ parcel registration, owner-scoped tracking, and warehouse and pickup point manag
 
 ## Architecture and persistence
 
+PostTrack is a modular monolith. One Spring Boot process serves the browser UI
+and REST API. PostgreSQL stores the business data.
+
 - `handler` and `config` provide authentication, registration, JWT roles, API errors,
   and correlation IDs.
 - `parcel` owns parcel registration, status transitions, filtering and tracking
-  history. PostgreSQL holds a row lock for status changes and saves the parcel
-  and its event in one transaction.
+  history. PostgreSQL holds a row lock while the new status, tracking event
+  and notification are saved in one transaction.
 - `facility` manages warehouses and pickup points, including active-state checks.
-- The server hosts the HTML, CSS and JavaScript. The frontend calls the PostTrack API.
+- `tariff` calculates estimates and stores the finalized charge with the tariff
+  values used for that parcel.
+- `notification` stores parcel and pricing events as notifications, with
+  recipient-scoped reads and read-state updates.
+
+The browser uses native HTML, CSS and JavaScript modules in
+`src/main/resources/static`. `app.js` initializes the dashboard, `router.js`
+resolves role-aware page and parcel links, and `api-session.js` handles Bearer
+tokens, correlation IDs and JSON request options. `ui.js` provides shared DOM,
+feedback and formatting functions. `parcel-status.js` provides status labels
+to the parcel and notification views. Spring Security and the backend services
+enforce the API's role and ownership rules.
 
 PostgreSQL schema changes use Flyway. Hibernate validates mapped tables.
 Phase 6 retired the Purchase Requests API, UI and budget check. The original

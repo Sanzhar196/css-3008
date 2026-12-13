@@ -1,8 +1,7 @@
-import { apiMessage, note } from './parcels.js';
+import { $, apiMessage, note } from './ui.js';
 import { cameraScanner, normalizeTracking } from './camera-scanner.js';
 import { parcelHash } from './router.js';
 
-const $ = id => document.getElementById(id);
 const cameraStates = {
   starting: 'Камера қосылуда…',
   scanning: 'QR-кодты немесе штрихкодты камераға көрсетіңіз.',

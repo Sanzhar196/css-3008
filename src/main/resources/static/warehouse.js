@@ -1,7 +1,6 @@
-import { apiMessage, note } from './parcels.js';
+import { $, apiMessage, note } from './ui.js';
 
 export function setupWarehouseAddress(api) {
-  const $ = id => document.getElementById(id);
   let request;
   let fullAddress = '';
 

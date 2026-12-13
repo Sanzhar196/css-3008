@@ -1,6 +1,4 @@
-import { apiMessage, note } from './parcels.js';
-
-const $ = id => document.getElementById(id);
+import { $, apiMessage, note } from './ui.js';
 
 export function setupParcelLabels(api) {
   const qr = $('parcelQr');

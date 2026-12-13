@@ -1,4 +1,4 @@
-import { note } from './parcels.js';
+import { note } from './ui.js';
 
 const checks = [
   value => [...value].length >= 12,

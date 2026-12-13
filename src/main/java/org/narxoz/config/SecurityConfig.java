@@ -31,7 +31,8 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET,
                                     "/actuator/health",
                                     "/", "/index.html", "/register.html", "/registration.js", "/auth-form.js",
-                                    "/app.css", "/app.js", "/router.js", "/api-session.js", "/parcels.js", "/warehouse.js", "/tariffs.js", "/parcel-labels.js", "/parcel-scanning.js", "/camera-scanner.js",
+                                    "/app.css", "/app.js", "/router.js", "/api-session.js", "/ui.js", "/parcel-status.js",
+                                    "/parcels.js", "/warehouse.js", "/tariffs.js", "/parcel-labels.js", "/parcel-scanning.js", "/camera-scanner.js",
                                     "/notification-center.js", "/skyline.png",
                                     "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                             .permitAll()
