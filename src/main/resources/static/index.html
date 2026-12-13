@@ -44,19 +44,19 @@
 
     <div id="session" class="shell" hidden>
       <aside class="sidebar">
-        <a class="brand" href="#overview"><span class="mark" aria-hidden="true"></span>Post<span>Track</span></a>
+        <a class="brand" href="#/overview"><span class="mark" aria-hidden="true"></span>Post<span>Track</span></a>
         <button id="navToggle" type="button" class="secondary nav-toggle" aria-controls="workspaceNav" aria-expanded="false">Мәзір</button>
         <nav id="workspaceNav" aria-label="Негізгі навигация">
-          <a href="#overview" data-page="overview"><span class="nav-icon" aria-hidden="true">▦</span> <span>Шолу</span></a>
-          <a href="#parcels" data-page="parcels"><span class="nav-icon" aria-hidden="true">◇</span> <span id="parcelsNavLabel">Жөнелтілімдер</span></a>
-          <a id="scanLink" href="#parcel-scan" data-page="parcel-scan" hidden><span class="nav-icon" aria-hidden="true">▤</span> <span>Жөнелтілімді сканерлеу</span></a>
-          <a id="warehouseAddressLink" href="#warehouse-address" data-page="warehouse-address" hidden><span class="nav-icon" aria-hidden="true">⌖</span> <span>Қытайдағы мекенжайым</span></a>
-          <a id="calculatorLink" href="#delivery-calculator" data-page="delivery-calculator" hidden><span class="nav-icon" aria-hidden="true">₸</span> <span>Жеткізу калькуляторы</span></a>
-          <a id="tariffsLink" href="#tariffs" data-page="tariffs" hidden><span class="nav-icon" aria-hidden="true">₸</span> <span>Жеткізу тарифтері</span></a>
-          <a id="facilitiesLink" href="#facilities" data-page="facilities" hidden><span class="nav-icon" aria-hidden="true">⌂</span> <span>Нысандар</span></a>
-          <a id="operatorsLink" href="#operators" data-page="operators" hidden><span class="nav-icon" aria-hidden="true">⊕</span> <span>Операторлар</span></a>
-          <a id="notificationsLink" href="#notifications" data-page="notifications" hidden><span class="nav-icon" aria-hidden="true">◉</span> <span>Хабарландырулар</span></a>
-          <a href="#profile" data-page="profile"><span class="nav-icon" aria-hidden="true">◎</span> <span>Профиль</span></a>
+          <a href="#/overview" data-page="overview"><span class="nav-icon" aria-hidden="true">▦</span> <span>Шолу</span></a>
+          <a href="#/parcels" data-page="parcels"><span class="nav-icon" aria-hidden="true">◇</span> <span id="parcelsNavLabel">Жөнелтілімдер</span></a>
+          <a id="scanLink" href="#/parcel-scan" data-page="parcel-scan" hidden><span class="nav-icon" aria-hidden="true">▤</span> <span>Жөнелтілімді сканерлеу</span></a>
+          <a id="warehouseAddressLink" href="#/warehouse-address" data-page="warehouse-address" hidden><span class="nav-icon" aria-hidden="true">⌖</span> <span>Қытайдағы мекенжайым</span></a>
+          <a id="calculatorLink" href="#/delivery-calculator" data-page="delivery-calculator" hidden><span class="nav-icon" aria-hidden="true">₸</span> <span>Жеткізу калькуляторы</span></a>
+          <a id="tariffsLink" href="#/tariffs" data-page="tariffs" hidden><span class="nav-icon" aria-hidden="true">₸</span> <span>Жеткізу тарифтері</span></a>
+          <a id="facilitiesLink" href="#/facilities" data-page="facilities" hidden><span class="nav-icon" aria-hidden="true">⌂</span> <span>Нысандар</span></a>
+          <a id="operatorsLink" href="#/operators" data-page="operators" hidden><span class="nav-icon" aria-hidden="true">⊕</span> <span>Операторлар</span></a>
+          <a id="notificationsLink" href="#/notifications" data-page="notifications" hidden><span class="nav-icon" aria-hidden="true">◉</span> <span>Хабарландырулар</span></a>
+          <a href="#/profile" data-page="profile"><span class="nav-icon" aria-hidden="true">◎</span> <span>Профиль</span></a>
         </nav>
       </aside>
       <div class="workspace">
@@ -76,10 +76,10 @@
                 <h2 id="notificationPreviewTitle">Хабарландырулар</h2>
                 <p id="notificationPreviewState" class="notice" role="status" hidden></p>
                 <ul id="notificationPreviewList" class="plain-list notification-list"></ul>
-                <a id="notificationPreviewAll" href="#notifications">Барлығын көру</a>
+                <a id="notificationPreviewAll" href="#/notifications">Барлығын көру</a>
               </section>
             </div>
-            <a href="#profile" class="profile-chip" aria-label="Аккаунт профилі"><span id="avatar" aria-hidden="true"></span><span id="headerUsername"></span></a>
+            <a href="#/profile" class="profile-chip" aria-label="Аккаунт профилі"><span id="avatar" aria-hidden="true"></span><span id="headerUsername"></span></a>
             <button type="button" id="logout" class="secondary">Шығу</button>
           </div>
         </header>
@@ -87,7 +87,7 @@
           <section id="overview" data-view tabindex="-1">
             <div class="dashboard-hero">
               <div><p id="roleLabel" class="role-label"></p><h1 id="welcome"></h1>
-                <p id="welcomeNote"></p><a class="primary-link" href="#parcels">Жөнелтілімдерге өту <span aria-hidden="true">→</span></a>
+                <p id="welcomeNote"></p><a class="primary-link" href="#/parcels">Жөнелтілімдерге өту <span aria-hidden="true">→</span></a>
               </div>
               <div class="dashboard-art" aria-hidden="true"><span class="route route-a"></span><span class="route route-b"></span><span class="route-point point-a"></span><span class="route-point point-c"></span><span class="parcel-cube"></span></div>
             </div>
@@ -127,6 +127,7 @@
           <section id="parcels" class="view" data-view tabindex="-1" hidden>
             <div class="page-heading"><h1 id="parcelHeading">Менің жөнелтілімдерім</h1></div>
             <p id="parcelFeedback" class="notice" role="status" hidden></p>
+            <p id="parcelRouteFeedback" class="notice" role="status" hidden></p>
             <div class="parcel-workspace">
               <div class="card list-card">
                 <form id="parcelSearch" class="search-form">
@@ -163,6 +164,7 @@
               </form>
             </div>
             <section id="parcelDetail" class="card detail-panel" tabindex="-1" hidden>
+              <a href="#/parcels">Жөнелтілімдер тізіміне оралу</a>
               <h3>Жөнелтілім туралы ақпарат</h3>
               <dl id="parcelFields"></dl>
               <section id="parcelLabel" class="parcel-label" aria-labelledby="parcelLabelHeading" hidden>
@@ -244,7 +246,7 @@
                 <button type="submit">Жөнелтілімді табу</button>
               </form>
               <p id="scanFeedback" class="notice" role="status" hidden></p>
-              <button id="openScannedParcel" class="secondary" type="button" hidden>Жөнелтілімді ашу</button>
+              <a id="openScannedParcel" class="secondary" hidden>Жөнелтілімді ашу</a>
             </div>
           </section>
 

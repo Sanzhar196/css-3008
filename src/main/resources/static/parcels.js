@@ -1,3 +1,5 @@
+import { parcelHash } from './router.js';
+
 const parcelsPath = '/api/v1/parcels';
 const facilitiesPath = '/api/v1/facilities';
 const $ = id => document.getElementById(id);
@@ -116,19 +118,20 @@ export function setupParcelWorkspace(api, labels) {
   let summaryRevision = 0;
   let selectedClientCode;
 
-  async function request(url, options = {}, feedback = 'parcelFeedback', read = (_, body) => body) {
+  async function request(url, { isCurrent = () => true, ...options } = {}, feedback = 'parcelFeedback',
+    read = (_, body) => body) {
     const current = session;
     if (!current) return null;
     try {
       const { response, body } = await api(url, { ...options, signal: current.signal });
-      if (current.signal.aborted) return null;
+      if (current.signal.aborted || !isCurrent()) return null;
       if (!response.ok) {
         note(feedback, apiMessage(response, body), 'error');
         return null;
       }
       return read(response, body);
     } catch {
-      if (!current.signal.aborted) note(feedback, 'PostTrack қызметіне қосылу мүмкін болмады.', 'error');
+      if (!current.signal.aborted && isCurrent()) note(feedback, 'PostTrack қызметіне қосылу мүмкін болмады.', 'error');
       return null;
     }
   }
@@ -158,28 +161,23 @@ export function setupParcelWorkspace(api, labels) {
       : 'Жөнелтілімдер әлі тіркелмеген.');
     $('parcelList').replaceChildren(...parcels.map(parcel => {
       const item = document.createElement('li');
-      const button = document.createElement('button');
+      const link = document.createElement('a');
       const title = document.createElement('span');
       const trackingNumber = document.createElement('small');
       const status = document.createElement('span');
-      button.type = 'button';
-      button.className = 'parcel-item secondary';
+      link.href = parcelHash(parcel.id);
+      link.className = 'parcel-item secondary';
       title.className = 'row-title';
       title.textContent = parcel.productName || parcel.externalTrackingNumber;
       if (parcel.productName) trackingNumber.textContent = `${parcel.trackingNumber} · ${parcel.externalTrackingNumber}`;
       else trackingNumber.textContent = parcel.trackingNumber;
       title.append(trackingNumber);
-      button.setAttribute('aria-label', `Жөнелтілімді ашу ${parcel.externalTrackingNumber}`);
+      link.setAttribute('aria-label', `Жөнелтілімді ашу ${parcel.externalTrackingNumber}`);
       status.className = 'badge';
       status.dataset.status = parcel.status;
       status.textContent = statusLabels[parcel.status];
-      button.append(title, status);
-      button.addEventListener('click', () => {
-        note('transitionFeedback', '');
-        note('detailFeedback', '');
-        void loadDetail(parcel.id, true);
-      });
-      item.append(button);
+      link.append(title, status);
+      item.append(link);
       return item;
     }));
   }
@@ -277,24 +275,27 @@ export function setupParcelWorkspace(api, labels) {
 
   async function loadDetail(id, focus = false) {
     const revision = ++detailRevision;
+    const isCurrent = () => revision === detailRevision;
     if (detailId !== id) {
       pendingTransition = undefined;
       $('parcelDetail').hidden = true;
       labels.clear();
-    }
-    if (detailId !== id) {
       finalizePrice.reset();
+      note('transitionFeedback', '');
+      note('detailFeedback', '');
       note('priceFeedback', '');
+      note('parcelRouteFeedback', 'Жөнелтілім жүктелуде…');
     }
     detailId = id;
     const path = `${parcelsPath}/${id}`;
     const operator = role === 'ROLE_OPERATOR';
     const [parcel, history, facilities, choices] = await Promise.all([
-      request(path), request(`${path}/history`),
-      role !== 'ROLE_CLIENT' ? request(facilitiesPath) : null,
-      operator ? request(`${path}/transitions`, {}, 'transitionFeedback') : null,
+      request(path, { isCurrent }, 'parcelRouteFeedback'), request(`${path}/history`, { isCurrent }),
+      role !== 'ROLE_CLIENT' ? request(facilitiesPath, { isCurrent }) : null,
+      operator ? request(`${path}/transitions`, { isCurrent }, 'transitionFeedback') : null,
     ]);
-    if (!parcel || revision !== detailRevision) return;
+    if (!parcel || !isCurrent()) return;
+    note('parcelRouteFeedback', '');
     selectedParcel = parcel;
     if (facilities) availableFacilities = facilities;
     const fields = [
@@ -419,13 +420,19 @@ export function setupParcelWorkspace(api, labels) {
     labels.clear();
     detailId = undefined;
     ++detailRevision;
+    note('parcelRouteFeedback', '');
+  }
+
+  function returnToList() {
+    closeDetail();
+    location.hash = '#/parcels';
   }
 
   function updateSearch(tracking) {
     appliedTracking = tracking;
     page = 0;
     $('clearParcelSearch').hidden = !tracking && !statusFilter.value;
-    closeDetail();
+    returnToList();
     note('parcelFeedback', '');
     void loadParcels();
   }
@@ -440,7 +447,7 @@ export function setupParcelWorkspace(api, labels) {
   for (const [button, offset] of [[previousPage, -1], [nextPage, 1]]) {
     button.addEventListener('click', () => {
       page += offset;
-      closeDetail();
+      returnToList();
       void loadParcels();
     });
   }
@@ -485,6 +492,7 @@ export function setupParcelWorkspace(api, labels) {
   registration.addEventListener('submit', async event => {
     event.preventDefault();
     const operator = role === 'ROLE_OPERATOR';
+    const current = session;
     if (operator && !selectedClientCode) {
       note('clientLookupFeedback', 'Алдымен клиентті коды бойынша тауып, таңдаңыз.', 'error');
       clientCodeInput.focus();
@@ -506,7 +514,7 @@ export function setupParcelWorkspace(api, labels) {
       $('clearParcelSearch').hidden = true;
       note('parcelFeedback', 'Жөнелтілім тіркелді.');
       await Promise.all([loadParcels(), loadStats()]);
-      await loadDetail(parcel.id, true);
+      if (current === session) location.hash = parcelHash(parcel.id);
     } finally {
       done();
     }
@@ -636,6 +644,7 @@ export function setupParcelWorkspace(api, labels) {
     note('overviewFeedback', '');
     $('facilityList').replaceChildren();
     note('parcelFeedback', '');
+    note('parcelRouteFeedback', '');
     note('parcelEmpty', '');
     note('facilityFeedback', '');
   }
@@ -660,5 +669,5 @@ export function setupParcelWorkspace(api, labels) {
     if (admin) void loadFacilities();
   }
 
-  return { start, stop, open: id => loadDetail(id, true) };
+  return { start, stop, open: id => loadDetail(id, true), close: closeDetail };
 }

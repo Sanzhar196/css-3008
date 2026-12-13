@@ -26,7 +26,7 @@ button, input, select { font: inherit; }
 :focus-visible { outline: 3px solid #15803d; outline-offset: 3px; }
 .muted, small { color: var(--muted); }
 
-button, .primary-link {
+button, .primary-link, a.secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -43,8 +43,8 @@ button, .primary-link {
 }
 button:hover, .primary-link:hover { background: #0e642f; }
 button:disabled { opacity: .65; cursor: wait; }
-button.secondary { color: #234237; background: #fff; border-color: #d4e2da; }
-button.secondary:hover { background: #eef7f1; }
+button.secondary, a.secondary { color: #234237; background: #fff; border-color: #d4e2da; }
+button.secondary:hover, a.secondary:hover { background: #eef7f1; }
 
 label { display: grid; gap: .38rem; color: #34483f; font-size: .87rem; font-weight: 700; }
 input, select {

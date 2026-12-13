@@ -1,5 +1,6 @@
 import { apiMessage, note } from './parcels.js';
 import { cameraScanner, normalizeTracking } from './camera-scanner.js';
+import { parcelHash } from './router.js';
 
 const $ = id => document.getElementById(id);
 const cameraStates = {
@@ -10,9 +11,10 @@ const cameraStates = {
   failed: 'Камерамен оқу мүмкін болмады. USB сканерін қолданыңыз немесе трек-нөмірді қолмен енгізіңіз.',
 };
 
-export function setupParcelScanning(api, openParcel) {
+export function setupParcelScanning(api) {
   const form = $('parcelScanForm');
   const field = $('scanTracking');
+  const openLink = $('openScannedParcel');
   let current;
   let result;
   const camera = cameraScanner($('scanVideo'), state => {
@@ -47,7 +49,7 @@ export function setupParcelScanning(api, openParcel) {
     const attempt = { tracking, controller: new AbortController() };
     current = attempt;
     result = undefined;
-    $('openScannedParcel').hidden = true;
+    openLink.hidden = true;
     note('scanFeedback', 'Жөнелтілім ізделуде…');
     try {
       const query = new URLSearchParams({ trackingNumber: tracking });
@@ -61,7 +63,8 @@ export function setupParcelScanning(api, openParcel) {
       }
       result = body;
       note('scanFeedback', `Жөнелтілім табылды · ${body.trackingNumber}`);
-      $('openScannedParcel').hidden = false;
+      openLink.href = parcelHash(body.id);
+      openLink.hidden = false;
     } catch {
       if (current === attempt) note('scanFeedback', 'Қызметке қосылу мүмкін болмады.', 'error');
     } finally {
@@ -81,15 +84,12 @@ export function setupParcelScanning(api, openParcel) {
     }
     if (result && result.trackingNumber !== tracking) result = undefined;
     if (!result && !current) {
-      $('openScannedParcel').hidden = true;
+      openLink.hidden = true;
       note('scanFeedback', '');
     }
   });
   $('startCamera').addEventListener('click', () => void camera.start());
   $('stopCamera').addEventListener('click', stopCamera);
-  $('openScannedParcel').addEventListener('click', () => {
-    if (result) void openParcel(result.id);
-  });
 
   return {
     clear() {
@@ -97,7 +97,7 @@ export function setupParcelScanning(api, openParcel) {
       current?.controller.abort();
       current = result = undefined;
       form.reset();
-      $('openScannedParcel').hidden = true;
+      openLink.hidden = true;
       note('scanFeedback', '');
     },
   };

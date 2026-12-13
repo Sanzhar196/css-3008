@@ -189,6 +189,11 @@ The dashboards derive counts and details from the PostTrack API. Operators
 register on behalf of clients, assign details and update status. Admins can read
 all parcels and manage facilities and operators.
 
+Use `/#/parcels/{uuid}` to link to a parcel from the list, notifications or scanner.
+The sign-in page preserves this link on a fresh load so the card opens after
+login. The API still checks each recipient's access to the parcel. Browser Back
+returns to the previous section or list without resetting its active filters.
+
 ### Status transition policy
 
 | From | Allowed next status |

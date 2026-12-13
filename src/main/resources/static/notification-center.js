@@ -1,4 +1,5 @@
 import { apiMessage, formatKzt, note, statusLabels } from './parcels.js';
+import { parcelHash } from './router.js';
 
 const $ = id => document.getElementById(id);
 const path = '/api/v1/notifications';
@@ -50,7 +51,7 @@ export function notificationRequests(refresh, interval = 30_000) {
   return { start, stop, refresh: () => enqueue(refresh), change: enqueue };
 }
 
-export function setupNotificationCenter(api, openParcel) {
+export function setupNotificationCenter(api) {
   const bell = $('notificationBell');
   const preview = $('notificationPreview');
   const previewList = $('notificationPreviewList');
@@ -103,14 +104,9 @@ export function setupNotificationCenter(api, openParcel) {
       time.dateTime = item.createdAt;
       time.textContent = date.format(new Date(item.createdAt));
       const link = document.createElement('a');
-      link.href = '#parcels';
+      link.href = parcelHash(item.parcelId);
       link.textContent = 'Жөнелтілімді ашу';
-      link.addEventListener('click', event => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        togglePreview(false);
-        void openParcel(item.parcelId);
-      });
+      link.addEventListener('click', () => togglePreview(false));
       const actions = document.createElement('div');
       actions.className = 'inline-actions';
       actions.append(state, time, link);

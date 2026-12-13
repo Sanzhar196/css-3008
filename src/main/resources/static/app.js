@@ -6,6 +6,7 @@ import { setupParcelLabels } from './parcel-labels.js';
 import { setupParcelScanning } from './parcel-scanning.js';
 import { setupNotificationCenter } from './notification-center.js';
 import { createApiSession } from './api-session.js';
+import { canVisit, resolveRoute } from './router.js';
 
 const $ = id => document.getElementById(id);
 const operatorsPath = '/api/v1/admin/operators';
@@ -19,14 +20,8 @@ let currentRole;
 const apiSession = createApiSession(() => endSession('Сессия аяқталды. Қайта кіріңіз.', 'error'));
 const api = apiSession.request;
 const parcelWorkspace = setupParcelWorkspace(api, setupParcelLabels(api));
-const scanning = setupParcelScanning(api, id => {
-  location.hash = 'parcels';
-  return parcelWorkspace.open(id);
-});
-const notifications = setupNotificationCenter(api, id => {
-  location.hash = 'parcels';
-  return parcelWorkspace.open(id);
-});
+const scanning = setupParcelScanning(api);
+const notifications = setupNotificationCenter(api);
 const warehouseAddress = setupWarehouseAddress(api);
 const tariffs = setupTariffs(api);
 setupAuthForm($('login'));
@@ -43,9 +38,11 @@ function collapseMenu() {
 
 function displayPage(focus = false) {
   if (!currentRole) return;
+  const route = resolveRoute(location.hash, currentRole);
+  if (location.hash !== route.hash) history.replaceState(null, '', route.hash);
   const links = [...$('workspaceNav').querySelectorAll('[data-page]')];
-  const active = links.find(link => !link.hidden && link.hash === location.hash) ?? links[0];
-  const view = $(active.dataset.page);
+  const active = links.find(link => link.dataset.page === route.section);
+  const view = $(route.section);
   for (const panel of document.querySelectorAll('[data-view]')) panel.hidden = panel !== view;
   for (const link of links) {
     if (link === active) link.setAttribute('aria-current', 'page');
@@ -57,6 +54,8 @@ function displayPage(focus = false) {
   if (view.id !== 'parcel-scan') scanning.clear();
   if (view.id === 'warehouse-address') void warehouseAddress.load();
   else warehouseAddress.clear();
+  if (route.parcelId) void parcelWorkspace.open(route.parcelId);
+  else parcelWorkspace.close();
   collapseMenu();
   if (focus) view.focus({ preventScroll: true });
 }
@@ -118,12 +117,11 @@ $('login').addEventListener('submit', async event => {
     $('identityPhone').textContent = profile.phone || 'Көрсетілмеген';
     $('avatar').textContent = display.slice(0, 1).toUpperCase();
     $('identityRole').textContent = label;
-    $('operatorsLink').hidden = $('facilitiesLink').hidden = $('adminStats').hidden = !admin;
-    $('warehouseAddressLink').hidden = $('calculatorLink').hidden = role !== 'ROLE_CLIENT';
-    $('tariffsLink').hidden = !admin;
-    $('notificationsLink').hidden = role !== 'ROLE_CLIENT';
+    $('adminStats').hidden = !admin;
+    for (const link of $('workspaceNav').querySelectorAll('[data-page]')) {
+      link.hidden = !canVisit(link.dataset.page, role);
+    }
     if (role === 'ROLE_CLIENT') notifications.start();
-    $('scanLink').hidden = role !== 'ROLE_OPERATOR';
     parcelWorkspace.start(role);
     if (admin) void loadOperators();
     displayPage(true);
