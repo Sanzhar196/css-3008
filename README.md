@@ -229,9 +229,12 @@ register on behalf of clients, assign details and update status. Admins can read
 all parcels and manage facilities and operators.
 
 Use `/#/parcels/{uuid}` to link to a parcel from the list, notifications or scanner.
-The sign-in page preserves this link on a fresh load so the card opens after
-login. The API still checks each recipient's access to the parcel. Browser Back
-returns to the previous section or list without resetting its active filters.
+The sign-in page keeps the route on a fresh load or an expired session, and
+opens it after checking the new session's role. A manual sign-out clears the
+current route. Every card read still checks parcel ownership in the API.
+List and card links can include a one-based `page` and a `status`, such as
+`/#/parcels?page=2&status=REGISTERED`. Browser Back, Forward and reload restore
+these values. Tracking searches stay in the current browser session.
 
 ### Status transition policy
 

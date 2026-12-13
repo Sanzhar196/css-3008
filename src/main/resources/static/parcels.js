@@ -1,6 +1,6 @@
 import { jsonRequest } from './api-session.js';
 import { statusLabels } from './parcel-status.js';
-import { parcelHash } from './router.js';
+import { parcelHash, parcelPageSize, resolveRoute } from './router.js';
 import { $, apiMessage, formatDateTime, formatKzt, note, setBusy } from './ui.js';
 
 const parcelsPath = '/api/v1/parcels';
@@ -33,7 +33,8 @@ export function setupParcelWorkspace(api, labels) {
   let detailRevision = 0;
   let selectedParcel;
   let pendingTransition;
-  let page = 0;
+  let listRoute = { page: 0, status: '' };
+  let listRequestKey;
   let appliedTracking = '';
   let summaryRevision = 0;
   let selectedClientCode;
@@ -77,7 +78,7 @@ export function setupParcelWorkspace(api, labels) {
       const title = document.createElement('span');
       const trackingNumber = document.createElement('small');
       const status = document.createElement('span');
-      link.href = parcelHash(parcel.id);
+      link.href = parcelHash(parcel.id, listRoute);
       link.className = 'parcel-item secondary';
       title.className = 'row-title';
       title.textContent = parcel.productName || parcel.externalTrackingNumber;
@@ -95,22 +96,31 @@ export function setupParcelWorkspace(api, labels) {
   }
 
   async function loadParcels() {
+    const { page, status } = listRoute;
     const revision = ++listRevision;
-    const query = new URLSearchParams({ page, size: 20 });
+    const isCurrent = () => revision === listRevision;
+    const query = new URLSearchParams({ page, size: parcelPageSize });
     if (appliedTracking) query.set('trackingNumber', appliedTracking);
-    if (statusFilter.value) query.set('status', statusFilter.value);
+    if (status) query.set('status', status);
+    listRequestKey = parcelHash(undefined, listRoute);
     previousPage.disabled = nextPage.disabled = true;
-    const result = await request(parcelsPath + '?' + query, {}, 'parcelFeedback',
+    const result = await request(parcelsPath + '?' + query, { isCurrent }, 'parcelFeedback',
       (response, items) => ({ items, hasNext: response.headers.get('X-Has-Next-Page') === 'true' }));
-    if (revision !== listRevision) return;
-    if (!result) {
+    if (!isCurrent()) return;
+    if (!result?.items) {
+      listRequestKey = undefined;
       pager.hidden = true;
       $('parcelList').replaceChildren();
       note('parcelEmpty', 'Жөнелтілімдер тізімін жүктеу мүмкін болмады.');
       return;
     }
     if (!result.items.length && page > 0) {
-      page = 0;
+      const route = resolveRoute(location.hash, role);
+      listRequestKey = undefined;
+      if (route.section !== 'parcels' || route.page !== page || route.status !== status) return;
+      listRoute = { page: 0, status };
+      history.replaceState(null, '', parcelHash(route.parcelId, listRoute));
+      $('parcelBackToList').href = parcelHash(undefined, listRoute);
       return loadParcels();
     }
     renderParcelList(result.items);
@@ -335,18 +345,32 @@ export function setupParcelWorkspace(api, labels) {
     note('parcelRouteFeedback', '');
   }
 
-  function returnToList() {
-    closeDetail();
-    location.hash = '#/parcels';
+  function show(route) {
+    listRoute = { page: route.page, status: route.status };
+    statusFilter.value = route.status;
+    $('clearParcelSearch').hidden = !appliedTracking && !route.status;
+    const listHash = parcelHash(undefined, listRoute);
+    $('parcelBackToList').href = listHash;
+    if (listRequestKey !== listHash) void loadParcels();
+    if (!route.parcelId) closeDetail();
+    else if (detailId !== route.parcelId) void loadDetail(route.parcelId, true);
+  }
+
+  function goToList(page) {
+    const hash = parcelHash(undefined, { page, status: statusFilter.value });
+    if (location.hash !== hash) location.hash = hash;
+    else {
+      closeDetail();
+      $('clearParcelSearch').hidden = !appliedTracking && !statusFilter.value;
+      void loadParcels();
+    }
   }
 
   function updateSearch(tracking) {
     appliedTracking = tracking;
-    page = 0;
-    $('clearParcelSearch').hidden = !tracking && !statusFilter.value;
-    returnToList();
+    listRequestKey = undefined;
     note('parcelFeedback', '');
-    void loadParcels();
+    goToList(0);
   }
 
   $('parcelSearch').addEventListener('submit', event => {
@@ -358,9 +382,7 @@ export function setupParcelWorkspace(api, labels) {
 
   for (const [button, offset] of [[previousPage, -1], [nextPage, 1]]) {
     button.addEventListener('click', () => {
-      page += offset;
-      returnToList();
-      void loadParcels();
+      goToList(listRoute.page + offset);
     });
   }
 
@@ -422,11 +444,12 @@ export function setupParcelWorkspace(api, labels) {
       clearClientLookup();
       $('parcelSearch').reset();
       appliedTracking = '';
-      page = 0;
-      $('clearParcelSearch').hidden = true;
+      listRequestKey = undefined;
       note('parcelFeedback', 'Жөнелтілім тіркелді.');
-      await Promise.all([loadParcels(), loadStats()]);
-      if (current === session) location.hash = parcelHash(parcel.id);
+      if (current === session) {
+        location.hash = parcelHash(parcel.id);
+        await loadStats();
+      }
     } finally {
       done();
     }
@@ -529,7 +552,8 @@ export function setupParcelWorkspace(api, labels) {
     role = undefined;
     ++listRevision;
     ++summaryRevision;
-    page = 0;
+    listRoute = { page: 0, status: '' };
+    listRequestKey = undefined;
     pager.hidden = true;
     appliedTracking = '';
     detailId = undefined;
@@ -576,10 +600,9 @@ export function setupParcelWorkspace(api, labels) {
     lookup.hidden = lookup.disabled = !operator;
     $('statWarehouses').textContent = $('statPickupPoints').textContent = '—';
     note('parcelEmpty', 'Жөнелтілімдер жүктелуде…');
-    void loadParcels();
     void loadStats();
     if (admin) void loadFacilities();
   }
 
-  return { start, stop, open: id => loadDetail(id, true), close: closeDetail };
+  return { start, stop, show, close: closeDetail };
 }

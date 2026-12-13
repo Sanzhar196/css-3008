@@ -17,7 +17,7 @@ const roles = {
 };
 
 let currentRole;
-const apiSession = createApiSession(() => endSession('Сессия аяқталды. Қайта кіріңіз.', 'error'));
+const apiSession = createApiSession(() => endSession('Сессия аяқталды. Қайта кіріңіз.', 'error', true));
 const api = apiSession.request;
 const parcelWorkspace = setupParcelWorkspace(api, setupParcelLabels(api));
 const scanning = setupParcelScanning(api);
@@ -50,7 +50,7 @@ function displayPage(focus = false) {
   if (view.id !== 'parcel-scan') scanning.clear();
   if (view.id === 'warehouse-address') void warehouseAddress.load();
   else warehouseAddress.clear();
-  if (route.parcelId) void parcelWorkspace.open(route.parcelId);
+  if (route.section === 'parcels') parcelWorkspace.show(route);
   else parcelWorkspace.close();
   collapseMenu();
   if (focus) view.focus({ preventScroll: true });
@@ -212,7 +212,9 @@ $('createOperator').addEventListener('submit', async event => {
   }
 });
 
-function endSession(message, tone) {
+function endSession(message, tone, preserveRoute = false) {
+  if (!preserveRoute) history.replaceState(null, '', location.pathname);
+  else if (currentRole) history.replaceState(null, '', resolveRoute(location.hash, currentRole).hash);
   apiSession.clear();
   currentRole = undefined;
   parcelWorkspace.stop();
@@ -226,7 +228,6 @@ function endSession(message, tone) {
   $('createOperator').reset();
   $('statOperators').textContent = '—';
   note('operatorFeedback', '');
-  history.replaceState(null, '', location.pathname);
   note('loginFeedback', message, tone);
   $('email').focus();
 }
