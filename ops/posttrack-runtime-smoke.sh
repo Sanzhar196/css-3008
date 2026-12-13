@@ -89,10 +89,13 @@ assert call("GET", "/actuator/health")["status"] == "UP"
 admin = login(os.environ["POSTTRACK_ADMIN_EMAIL"], os.environ["POSTTRACK_ADMIN_PASSWORD"])
 operator_account = account("Operator")
 client_account = account("Client")
+other_account = account("Other")
 call("POST", "/api/v1/admin/operators", 201, admin, operator_account)
 call("POST", "/api/v1/auth/register", 201, body=client_account)
+call("POST", "/api/v1/auth/register", 201, body=other_account)
 operator = login(operator_account["email"], operator_account["password"])
 client = login(client_account["email"], client_account["password"])
+other = login(other_account["email"], other_account["password"])
 warehouse, pickup = [
     call("POST", "/api/v1/facilities", 201, admin,
          {"code": code, "type": kind, "name": code, "city": "Smoke", "address": "Test address"})["id"]
@@ -102,6 +105,13 @@ warehouse, pickup = [
 parcel = call("POST", "/api/v1/parcels", 201, client,
               {"marketplace": "Smoke", "externalTrackingNumber": "SMOKE-TRACKING"})
 path = f"/api/v1/parcels/{parcel['id']}"
+foreign = call("POST", "/api/v1/parcels", 201, other,
+               {"marketplace": "Smoke", "externalTrackingNumber": "FOREIGN-TRACKING"})
+assert call("GET", path, 401)["code"] == "UNAUTHENTICATED"
+assert call("PUT", path + "/status", 403, client, {"status": "CANCELLED"})["code"] == "FORBIDDEN"
+assert call("GET", f"/api/v1/parcels/{foreign['id']}", 404, client)["code"] == "NOT_FOUND"
+assert call("GET", "/api/v1/parcels?status=REGISTERED&trackingNumber=FOREIGN-TRACKING", token=client) == []
+assert call("GET", f"/api/v1/parcels?trackingNumber={foreign['trackingNumber']}", token=client) == []
 page = call("GET", "/api/v1/parcels?page=0&size=1&status=REGISTERED", token=client)
 assert [item["id"] for item in page] == [parcel["id"]]
 assert call("GET", "/api/v1/parcels/summary", token=client) == {"total": 1, "active": 1, "delivered": 0}
@@ -120,5 +130,6 @@ history = call("GET", path + "/history", token=client)
 assert [entry["toStatus"] for entry in history] == ["REGISTERED"] + [status for status, _ in steps]
 assert call("GET", "/api/v1/notifications/unread-count", token=client)["unreadCount"] == len(history)
 assert call("GET", "/api/v1/parcels/summary", token=client) == {"total": 1, "active": 0, "delivered": 1}
+assert call("GET", "/api/v1/parcels/summary", token=other) == {"total": 1, "active": 1, "delivered": 0}
 print("Runtime smoke test passed: full delivery, immutable closed details, history and notifications.")
 PY

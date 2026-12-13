@@ -187,6 +187,44 @@ class ParcelManagementTest {
     }
 
     @Test
+    void protectedParcelRoutesDistinguishAuthenticationRoleAndOwnership() throws Exception {
+        var parcel = create(client, "protected-route");
+        String path = PARCELS + "/" + parcel.get("id").asText();
+        String missing = PARCELS + "/" + UUID.randomUUID();
+        for (String suffix : List.of("", "/history", "/label/qr", "/label/barcode")) {
+            mvc.perform(get(path + suffix).header("X-Correlation-Id", CORRELATION))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string("X-Correlation-Id", CORRELATION))
+                    .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+                    .andExpect(jsonPath("$.correlationId").value(CORRELATION));
+            JsonNode forbiddenParcel = body(mvc.perform(as(get(path + suffix), otherClient, "CLIENT"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                    .andExpect(jsonPath("$.correlationId").value(CORRELATION)));
+            JsonNode nonexistentParcel = body(mvc.perform(as(get(missing + suffix), otherClient, "CLIENT"))
+                    .andExpect(status().isNotFound()));
+            assertEquals(nonexistentParcel, forbiddenParcel);
+            mvc.perform(as(get(path + suffix), client, "CLIENT")).andExpect(status().isOk());
+        }
+        mvc.perform(get(path).header("Authorization", "Bearer invalid-token"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        mvc.perform(as(get(PARCELS + "/lookup").param("trackingNumber", parcel.get("trackingNumber").asText()),
+                        otherClient, "CLIENT")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        for (String actor : List.of(client, otherClient)) {
+            send(put(path + "/status"), actor, "CLIENT", Map.of("status", "CANCELLED"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(header().string("X-Correlation-Id", CORRELATION))
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                    .andExpect(jsonPath("$.correlationId").value(CORRELATION));
+        }
+        mvc.perform(as(get(path), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REGISTERED"));
+        assertEquals(1, countEvents(parcel.get("id").asText()));
+    }
+
+    @Test
     void pagesStatusSearchAndSummaryRespectParcelOwnership() throws Exception {
         var oldest = create(client, "page-oldest");
         var cancelled = create(client, "page-cancelled");
@@ -213,6 +251,12 @@ class ParcelManagementTest {
         mvc.perform(as(get(PARCELS).param("status", "REGISTERED").param("trackingNumber", external("page-cancelled")),
                         client, "CLIENT")).andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
+        for (String tracking : List.of(foreign.get("trackingNumber").asText(), external("page-foreign"))) {
+            mvc.perform(as(get(PARCELS).param("size", "1").param("status", "REGISTERED")
+                            .param("trackingNumber", tracking), client, "CLIENT")).andExpect(status().isOk())
+                    .andExpect(header().string("X-Has-Next-Page", "false"))
+                    .andExpect(jsonPath("$").isEmpty());
+        }
         for (String role : List.of("OPERATOR", "ADMIN")) {
             String actor = role.equals("OPERATOR") ? operator : "admin-test";
             mvc.perform(as(get(PARCELS).param("status", "REGISTERED").param("trackingNumber", external("page-foreign")),

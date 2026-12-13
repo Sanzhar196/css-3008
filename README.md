@@ -80,17 +80,57 @@ job-specific test credentials and runs `mvn -B -ntp verify` with Java 21.
 Open [sign-in](http://localhost:8082/) or [client registration](http://localhost:8082/register.html).
 The token issuer is `posttrack`. The browser keeps access tokens in memory.
 
-## Accounts and access
+## API routes and role permissions
 
-| Route | Permission |
-| --- | --- |
-| `POST /api/v1/auth/register` | Public. Creates a CLIENT regardless of any role sent in the JSON. |
-| `POST /api/v1/auth/login` | Public. Takes email and password. Returns a 15-minute HS256 bearer token for an active account. |
-| `GET /api/me` | CLIENT, OPERATOR or ADMIN |
-| `GET /api/v1/admin/operators` | ADMIN lists operator accounts. |
-| `POST /api/v1/admin/operators` | ADMIN creates an OPERATOR using the same fields as client registration. |
-| `PATCH /api/v1/admin/operators/{username}` | ADMIN enables or disables an OPERATOR using `{"active": false}` or `{"active": true}`. |
-| Health, sign-in, registration and springdoc | Public |
+The matrix lists allowed methods and roles. Use a Bearer token for protected
+routes. Parcel IDs are UUIDs. CLIENT reads are limited to parcels owned by
+the signed-in account. OPERATOR and ADMIN can read parcels across clients.
+
+| Method and path | Allowed roles | Scope or operation |
+| --- | --- | --- |
+| `POST /api/v1/auth/register` | Public | Register a CLIENT. The caller cannot select a role. |
+| `POST /api/v1/auth/login` | Public | Sign in with email and password. Returns a 15-minute HS256 Bearer token. |
+| `GET /api/me` | CLIENT, OPERATOR, ADMIN | Read the current account and authorities. |
+| `GET /api/v1/admin/operators` | ADMIN | List operator accounts. |
+| `POST /api/v1/admin/operators` | ADMIN | Create an OPERATOR using the registration fields. |
+| `PATCH /api/v1/admin/operators/{username}` | ADMIN | Enable or disable an operator with `{"active": true}` or `{"active": false}`. |
+| `GET /api/v1/me/warehouse-address` | CLIENT | Read the current client's code and published warehouse address. The address is null when unpublished. |
+| `GET /api/v1/clients/by-code/{code}` | OPERATOR | Read an active client's name and code by exact customer code. |
+| `GET /api/v1/parcels` | CLIENT, OPERATOR, ADMIN | List a page of visible parcels, newest first, with optional tracking and status filters. |
+| `GET /api/v1/parcels/summary` | CLIENT, OPERATOR, ADMIN | Count visible parcels across all pages and filters. |
+| `GET /api/v1/parcels/lookup` | CLIENT, OPERATOR, ADMIN | Read by exact internal `trackingNumber`. |
+| `GET /api/v1/parcels/{id}` | CLIENT, OPERATOR, ADMIN | Read parcel details. |
+| `GET /api/v1/parcels/{id}/history` | CLIENT, OPERATOR, ADMIN | Read tracking events oldest first. CLIENT responses omit actor usernames. |
+| `GET /api/v1/parcels/{id}/label/qr`, `GET /api/v1/parcels/{id}/label/barcode` | CLIENT, OPERATOR, ADMIN | Read the QR or Code 128 PNG. |
+| `POST /api/v1/parcels` | CLIENT | Register for the signed-in account using marketplace and external tracking number. |
+| `POST /api/v1/parcels/on-behalf` | OPERATOR | Register for an active client. Supply exactly one of `clientCode`, `clientEmail` or `clientUsername`. |
+| `GET /api/v1/parcels/{id}/transitions` | OPERATOR | List permitted next statuses. Facility rules still apply. |
+| `PUT /api/v1/parcels/{id}/status` | OPERATOR | Change status. Accepts optional `facilityId` and a UUID `Idempotency-Key` header. |
+| `PUT /api/v1/parcels/{id}/details` | OPERATOR | Replace operational details on an open parcel. Use null for unassigned values. |
+| `PUT /api/v1/parcels/{id}/delivery-price` | OPERATOR, ADMIN | Finalize a charge from a measured weight and route. |
+| `GET /api/v1/facilities` | OPERATOR, ADMIN | Operators see active facilities. Admins also see inactive facilities. |
+| `POST /api/v1/facilities`, `PUT /api/v1/facilities/{id}` | ADMIN | Create or update warehouses and pickup points. Code and type are fixed after creation. |
+| `GET /api/v1/delivery-tariffs`, `POST /api/v1/delivery-tariffs` | ADMIN | List active and inactive tariffs or create a tariff. |
+| `PUT /api/v1/delivery-tariffs/{id}` | ADMIN | Update or deactivate a tariff. |
+| `POST /api/v1/delivery-tariffs/quote` | CLIENT, OPERATOR, ADMIN | Estimate `{route, weightKg}` using the active tariff. A missing tariff returns 404. |
+| `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count` | CLIENT, OPERATOR, ADMIN | Read the current account's inbox or unread count. |
+| `PATCH /api/v1/notifications/{id}/read`, `PATCH /api/v1/notifications/read-all` | CLIENT, OPERATOR, ADMIN | Mark the current account's notifications as read. |
+| `GET /actuator/health` | Public | Application health. |
+| `GET /actuator/info` | ADMIN | Application information. |
+| `GET /swagger-ui.html`, `GET /swagger-ui/**`, `GET /v3/api-docs/**` | Public | OpenAPI and Swagger UI. |
+| `GET /`, `GET /index.html`, `GET /register.html` | Public | Entry points for the browser UI and its explicitly allowed assets. |
+
+**Error contract**
+
+- **401 `UNAUTHENTICATED`** on protected routes with a missing, invalid or expired token.
+- **403 `FORBIDDEN`** when the authenticated role cannot use a method. For example, a CLIENT receives 403 when attempting to change a status, even for their own parcel.
+- **404 `NOT_FOUND`** for a missing or out-of-scope parcel on an allowed read. Details, tracking history, exact lookup and labels enforce this rule. The response does not reveal whether a foreign parcel exists.
+- **200 with an empty array** if no visible parcels match a list or search. Foreign parcels never affect the results, `X-Has-Next-Page` or the client's summary counters. Notifications are scoped to their recipient as well.
+
+The API error body contains `code`, `message` and `correlationId`. Frontend
+menu visibility does not determine server permissions.
+
+## Accounts and access
 
 Registration requires `firstName`, `lastName`, `email`, `phone`, `password`
 and `confirmPassword`. Email is trimmed and stored in lowercase. PostgreSQL
@@ -157,21 +197,6 @@ and they follow the same trusted enrollment process.
 
 ## Parcel Management
 
-| Method and route | Access | Purpose |
-| --- | --- | --- |
-| `POST /api/v1/parcels` | CLIENT | Submit `marketplace` and `externalTrackingNumber` for the signed-in account. |
-| `POST /api/v1/parcels/on-behalf` | OPERATOR | Register for an active client using `clientCode`, `clientEmail` or `clientUsername`, plus `marketplace` and `externalTrackingNumber`. Supply exactly one client identifier. |
-| `GET /api/v1/parcels` | CLIENT, OPERATOR, ADMIN | List a page of parcels, newest first. Optional `trackingNumber` and `status` are combined. Clients see only their own rows. |
-| `GET /api/v1/parcels/summary` | CLIENT, OPERATOR, ADMIN | Count visible parcels as `total`, `active`, and `delivered`, across all pages and filters. |
-| `GET /api/v1/parcels/{id}` | CLIENT, OPERATOR, ADMIN | Read parcel details. A parcel outside a client's scope returns 404. |
-| `GET /api/v1/parcels/{id}/history` | CLIENT, OPERATOR, ADMIN | Read tracking events from oldest to newest. Clients can read only their own parcel history and see no actor usernames. |
-| `GET /api/v1/parcels/{id}/transitions` | OPERATOR | Read the next statuses allowed by the current parcel status. Facility requirements still apply. |
-| `PUT /api/v1/parcels/{id}/status` | OPERATOR | Set `status` and optionally `facilityId`. An optional UUID `Idempotency-Key` allows a retry even after the parcel advances. |
-| `PUT /api/v1/parcels/{id}/details` | OPERATOR | Replace product, weight in kg, cities or locations, current facility and destination pickup point. Use null for an unassigned value. |
-| `GET /api/v1/facilities` | OPERATOR, ADMIN | List facilities. Operators see active facilities; admins also see inactive ones. |
-| `POST /api/v1/facilities` | ADMIN | Create a warehouse or pickup point. |
-| `PUT /api/v1/facilities/{id}` | ADMIN | Update the name, city, address or active state. Code and type remain fixed. |
-
 Registration starts at `REGISTERED` with a server-generated PostTrack number.
 Marketplace and external number form a case-insensitive unique pair across
 accounts. A duplicate returns `409 DUPLICATE`. The parcel and its initial event
@@ -231,11 +256,6 @@ including accounts created before this feature. The code is unique in PostgreSQL
 and identifies a client for parcel registration. Authentication and ownership
 still use the original account ID.
 
-| Method and route | Access | Purpose |
-| --- | --- | --- |
-| `GET /api/v1/me/warehouse-address` | CLIENT | Read the signed-in client's code and published warehouse address. When no address is published, `address` is null. |
-| `GET /api/v1/clients/by-code/{code}` | OPERATOR | Look up an active client by exact code and view their name and code. |
-
 V9 extends existing facility records. In the ADMIN dashboard, open
 **Қоймалар мен алу пункттері** and create or edit a warehouse using the actual
 recipient, international contact phone, and postal address supplied by the
@@ -257,13 +277,8 @@ tariffs on **Жеткізу тарифтері**. One active tariff is allowed p
 country pair. Inactive tariffs stay available for administration. The migration
 contains no commercial prices.
 
-| Method and route | Access | Purpose |
-| --- | --- | --- |
-| `GET /api/v1/delivery-tariffs` | ADMIN | List active and inactive tariffs. |
-| `POST /api/v1/delivery-tariffs` | ADMIN | Create a tariff using a name, `route`, `pricePerKg`, `minimumCharge`, `currency` and `active`. |
-| `PUT /api/v1/delivery-tariffs/{id}` | ADMIN | Edit a tariff or deactivate it. |
-| `POST /api/v1/delivery-tariffs/quote` | CLIENT, OPERATOR, ADMIN | Estimate `{route, weightKg}` using the active tariff. A missing tariff returns 404. |
-| `PUT /api/v1/parcels/{id}/delivery-price` | OPERATOR, ADMIN | Finalize the charge using a route and the parcel's saved measured weight. |
+A tariff input contains `name`, `route`, `pricePerKg`, `minimumCharge`,
+`currency` and `active`.
 
 A route contains two-letter `originCountry` and `destinationCountry` codes.
 The only supported currency is KZT. The rate must be positive and the minimum
@@ -284,12 +299,6 @@ tariff or measured weight changes do not recalculate finalized charges.
 PostTrack generates QR and Code 128 PNGs on demand with ZXing. The payload is
 the internal `PT-…` tracking number. Images have no public links, are not stored,
 and are served with `Cache-Control: no-store`.
-
-| Method and route | Access | Purpose |
-| --- | --- | --- |
-| `GET /api/v1/parcels/lookup?trackingNumber=…` | CLIENT, OPERATOR, ADMIN | Read the exact internal tracking number. An unknown number or parcel outside client ownership returns 404. |
-| `GET /api/v1/parcels/{id}/label/qr` | CLIENT, OPERATOR, ADMIN | Download the QR code as PNG. |
-| `GET /api/v1/parcels/{id}/label/barcode` | CLIENT, OPERATOR, ADMIN | Download the Code 128 barcode as PNG. |
 
 A client can copy the tracking number and download both codes from their parcel
 details. An operator or admin can download a combined PostTrack PNG label or
@@ -314,12 +323,9 @@ paginated inbox. Opening a parcel link loads its details. The inbox supports
 marking one notification or all notifications as read. Refresh runs roughly
 every 30 seconds after the previous request completes and stops on logout.
 
-| Method and route | Purpose |
-| --- | --- |
-| `GET /api/v1/notifications?page=0&size=20` | Newest-first page with `items`, `page`, `size` and `hasNext`. |
-| `GET /api/v1/notifications/unread-count` | Returns `unreadCount` for the signed-in account. |
-| `PATCH /api/v1/notifications/{id}/read` | Mark an owned notification as read. Returns 204, or 404 for an unknown ID or another account's notification. |
-| `PATCH /api/v1/notifications/read-all` | Mark the current account's unread notifications as read. Returns 204. |
+The inbox returns newest-first `items`, `page`, `size` and `hasNext`. The unread
+count returns `unreadCount`. Marking notifications read returns 204. Marking
+an unknown or another account's notification returns 404.
 
 Notifications start with new parcel operations after Flyway V11. PostgreSQL
 stores registration, status, pickup, delivery, cancellation and finalized
