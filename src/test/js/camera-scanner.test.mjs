@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cameraScanner, normalizeTracking } from '../../main/resources/static/camera-scanner.js';
+import { cameraScanner, normalizeTracking } from '../../main/resources/static/assets/camera-scanner.js';
 
 const tracking = 'PT-' + 'ABC123'.repeat(5) + 'AA';
 

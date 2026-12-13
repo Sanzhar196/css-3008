@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
-import { createApiSession } from '../../main/resources/static/api-session.js';
-import { notificationRequests } from '../../main/resources/static/notification-center.js';
+import { createApiSession } from '../../main/resources/static/assets/api-session.js';
+import { notificationRequests } from '../../main/resources/static/assets/notification-center.js';
 
 const unauthorized = () => new Response('{}', { status: 401 });
 

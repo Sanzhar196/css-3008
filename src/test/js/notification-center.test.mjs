@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
-import { notificationRequests } from '../../main/resources/static/notification-center.js';
+import { notificationRequests } from '../../main/resources/static/assets/notification-center.js';
 
 test('periodic refresh waits for the active request to finish', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });

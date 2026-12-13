@@ -274,10 +274,13 @@ class RegistrationTest {
 
     @Test
     void loginAndRegistrationAssetsArePublic() throws Exception {
-        for (String asset : List.of("/", "/register.html", "/app.js", "/registration.js",
-                "/api-session.js", "/ui.js", "/parcel-status.js")) {
+        for (String asset : List.of("/", "/index.html", "/register.html", "/assets/app.css",
+                "/assets/app.js", "/assets/registration.js", "/assets/router.js",
+                "/assets/api-session.js", "/assets/ui.js", "/assets/parcel-status.js", "/assets/skyline.png")) {
             mvc.perform(get(asset)).andExpect(status().isOk());
         }
+        mvc.perform(get("/assets/nonexistent.js")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
     }
 
     @Test

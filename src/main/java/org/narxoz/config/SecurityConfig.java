@@ -30,10 +30,7 @@ public class SecurityConfig {
                             .permitAll()
                             .requestMatchers(HttpMethod.GET,
                                     "/actuator/health",
-                                    "/", "/index.html", "/register.html", "/registration.js", "/auth-form.js",
-                                    "/app.css", "/app.js", "/router.js", "/api-session.js", "/ui.js", "/parcel-status.js",
-                                    "/parcels.js", "/warehouse.js", "/tariffs.js", "/parcel-labels.js", "/parcel-scanning.js", "/camera-scanner.js",
-                                    "/notification-center.js", "/skyline.png",
+                                    "/", "/index.html", "/register.html", "/assets/**",
                                     "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                             .permitAll()
                             .requestMatchers(HttpMethod.GET, "/actuator/info").hasRole("ADMIN")

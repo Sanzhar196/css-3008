@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canVisit, parcelHash, resolveRoute } from '../../main/resources/static/router.js';
+import { canVisit, parcelHash, resolveRoute } from '../../main/resources/static/assets/router.js';
 
 const client = 'ROLE_CLIENT';
 const operator = 'ROLE_OPERATOR';

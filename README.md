@@ -19,8 +19,9 @@ and REST API. PostgreSQL stores the business data.
 - `notification` stores parcel and pricing events as notifications, with
   recipient-scoped reads and read-state updates.
 
-The browser uses native HTML, CSS and JavaScript modules in
-`src/main/resources/static`. `app.js` initializes the dashboard, `router.js`
+The browser uses native HTML, CSS and JavaScript modules. The entry pages
+`/` and `/register.html` load public style sheets, scripts and images from
+`/assets/` (`src/main/resources/static/assets`). `app.js` initializes the dashboard, `router.js`
 resolves role-aware page and parcel links, and `api-session.js` handles Bearer
 tokens, correlation IDs and JSON request options. `ui.js` provides shared DOM,
 feedback and formatting functions. `parcel-status.js` provides status labels
@@ -132,7 +133,7 @@ the signed-in account. OPERATOR and ADMIN can read parcels across clients.
 | `GET /actuator/health` | Public | Application health. |
 | `GET /actuator/info` | ADMIN | Application information. |
 | `GET /swagger-ui.html`, `GET /swagger-ui/**`, `GET /v3/api-docs/**` | Public | OpenAPI and Swagger UI. |
-| `GET /`, `GET /index.html`, `GET /register.html` | Public | Entry points for the browser UI and its explicitly allowed assets. |
+| `GET /`, `GET /index.html`, `GET /register.html`, `GET /assets/**` | Public | Entry pages and static resources such as styles, scripts and images. |
 
 **Error contract**
 
