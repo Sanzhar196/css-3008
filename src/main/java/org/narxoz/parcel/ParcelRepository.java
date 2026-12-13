@@ -33,16 +33,31 @@ public class ParcelRepository {
                 OffsetDateTime.ofInstant(parcel.getCreatedAt(), ZoneOffset.UTC));
     }
 
-    List<ParcelEntity> findAll(String owner, String tracking) {
+    List<ParcelEntity> findPage(String owner, String tracking, ParcelStatus status, int offset, int limit) {
         return entities.createQuery("""
                 SELECT p FROM ParcelEntity p
                 WHERE (:owner = '' OR p.clientUsername = :owner)
                 AND (:tracking = '' OR p.trackingNumber = :tracking OR p.externalTrackingNumber = :tracking)
+                AND (:status IS NULL OR p.status = :status)
                 ORDER BY p.createdAt DESC, p.id DESC
                 """, ParcelEntity.class)
                 .setParameter("owner", owner)
                 .setParameter("tracking", tracking)
+                .setParameter("status", status)
+                .setFirstResult(offset)
+                .setMaxResults(limit)
                 .getResultList();
+    }
+
+    ParcelSummary summary(String owner) {
+        return jdbc.queryForObject("""
+                SELECT count(*) AS total,
+                       count(*) FILTER (WHERE status NOT IN ('DELIVERED', 'CANCELLED')) AS active,
+                       count(*) FILTER (WHERE status = 'DELIVERED') AS delivered
+                FROM parcels
+                WHERE (? = '' OR client_username = ?)
+                """, (row, index) -> new ParcelSummary(
+                row.getLong("total"), row.getLong("active"), row.getLong("delivered")), owner, owner);
     }
 
     Optional<ParcelEntity> find(UUID id, String owner) {

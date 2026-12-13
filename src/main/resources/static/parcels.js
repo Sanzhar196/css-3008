@@ -98,6 +98,9 @@ export function setupParcelWorkspace(api, labels) {
   const transitionButton = transition.querySelector('button');
   const facilityForm = $('facilityForm');
   const statusFilter = $('statusFilter');
+  const pager = $('parcelPager');
+  const previousPage = $('parcelPrevious');
+  const nextPage = $('parcelNext');
   for (const [value, label] of Object.entries(statusLabels)) statusFilter.add(new Option(label, value));
   let role;
   let session;
@@ -108,11 +111,12 @@ export function setupParcelWorkspace(api, labels) {
   let detailRevision = 0;
   let selectedParcel;
   let pendingTransition;
-  let visibleParcels = [];
+  let page = 0;
   let appliedTracking = '';
+  let summaryRevision = 0;
   let selectedClientCode;
 
-  async function request(url, options = {}, feedback = 'parcelFeedback') {
+  async function request(url, options = {}, feedback = 'parcelFeedback', read = (_, body) => body) {
     const current = session;
     if (!current) return null;
     try {
@@ -122,7 +126,7 @@ export function setupParcelWorkspace(api, labels) {
         note(feedback, apiMessage(response, body), 'error');
         return null;
       }
-      return body;
+      return read(response, body);
     } catch {
       if (!current.signal.aborted) note(feedback, 'PostTrack қызметіне қосылу мүмкін болмады.', 'error');
       return null;
@@ -137,17 +141,17 @@ export function setupParcelWorkspace(api, labels) {
     };
   }
 
-  function updateStats(parcels) {
-    const delivered = parcels.filter(parcel => parcel.status === 'DELIVERED').length;
-    const cancelled = parcels.filter(parcel => parcel.status === 'CANCELLED').length;
-    $('statTotal').textContent = parcels.length;
-    $('statActive').textContent = parcels.length - delivered - cancelled;
-    $('statDelivered').textContent = delivered;
+  async function loadStats() {
+    const revision = ++summaryRevision;
+    const stats = await request(parcelsPath + '/summary', {}, 'overviewFeedback');
+    if (!stats || revision !== summaryRevision) return;
+    $('statTotal').textContent = stats.total;
+    $('statActive').textContent = stats.active;
+    $('statDelivered').textContent = stats.delivered;
+    note('overviewFeedback', '');
   }
 
-  function renderParcelList() {
-    const parcels = statusFilter.value
-      ? visibleParcels.filter(parcel => parcel.status === statusFilter.value) : visibleParcels;
+  function renderParcelList(parcels) {
     const filtered = appliedTracking || statusFilter.value;
     note('parcelEmpty', parcels.length ? '' : filtered ? 'Іздеу мен сүзгіге сай жөнелтілім табылмады.'
       : role === 'ROLE_CLIENT' ? 'Жөнелтілімдер әлі жоқ. Маркетплейстегі трек-нөміріңізді қосыңыз.'
@@ -180,28 +184,30 @@ export function setupParcelWorkspace(api, labels) {
     }));
   }
 
-  async function loadParcels(refreshStats = false) {
+  async function loadParcels() {
     const revision = ++listRevision;
-    const tracking = appliedTracking;
-    const query = tracking ? '?' + new URLSearchParams({ trackingNumber: tracking }) : '';
-    const [parcels, allParcels] = await Promise.all([
-      request(parcelsPath + query, {}, !tracking && refreshStats ? 'overviewFeedback' : 'parcelFeedback'),
-      tracking && refreshStats ? request(parcelsPath, {}, 'overviewFeedback') : null,
-    ]);
+    const query = new URLSearchParams({ page, size: 20 });
+    if (appliedTracking) query.set('trackingNumber', appliedTracking);
+    if (statusFilter.value) query.set('status', statusFilter.value);
+    previousPage.disabled = nextPage.disabled = true;
+    const result = await request(parcelsPath + '?' + query, {}, 'parcelFeedback',
+      (response, items) => ({ items, hasNext: response.headers.get('X-Has-Next-Page') === 'true' }));
     if (revision !== listRevision) return;
-    const overview = tracking ? allParcels : parcels;
-    if (overview) {
-      updateStats(overview);
-      note('overviewFeedback', '');
-    }
-    if (!parcels) {
-      visibleParcels = [];
+    if (!result) {
+      pager.hidden = true;
       $('parcelList').replaceChildren();
       note('parcelEmpty', 'Жөнелтілімдер тізімін жүктеу мүмкін болмады.');
       return;
     }
-    visibleParcels = parcels;
-    renderParcelList();
+    if (!result.items.length && page > 0) {
+      page = 0;
+      return loadParcels();
+    }
+    renderParcelList(result.items);
+    pager.hidden = page === 0 && !result.hasNext;
+    $('parcelPage').textContent = `${page + 1}-бет`;
+    previousPage.disabled = page === 0;
+    nextPage.disabled = !result.hasNext;
   }
 
   function facilityName(id) {
@@ -417,6 +423,7 @@ export function setupParcelWorkspace(api, labels) {
 
   function updateSearch(tracking) {
     appliedTracking = tracking;
+    page = 0;
     $('clearParcelSearch').hidden = !tracking && !statusFilter.value;
     closeDetail();
     note('parcelFeedback', '');
@@ -428,11 +435,15 @@ export function setupParcelWorkspace(api, labels) {
     updateSearch(event.currentTarget.elements.tracking.value.trim());
   });
 
-  statusFilter.addEventListener('change', () => {
-    $('clearParcelSearch').hidden = !appliedTracking && !statusFilter.value;
-    closeDetail();
-    renderParcelList();
-  });
+  statusFilter.addEventListener('change', () => updateSearch(appliedTracking));
+
+  for (const [button, offset] of [[previousPage, -1], [nextPage, 1]]) {
+    button.addEventListener('click', () => {
+      page += offset;
+      closeDetail();
+      void loadParcels();
+    });
+  }
 
   $('clearParcelSearch').addEventListener('click', () => {
     $('parcelSearch').reset();
@@ -491,9 +502,10 @@ export function setupParcelWorkspace(api, labels) {
       clearClientLookup();
       $('parcelSearch').reset();
       appliedTracking = '';
+      page = 0;
       $('clearParcelSearch').hidden = true;
       note('parcelFeedback', 'Жөнелтілім тіркелді.');
-      await loadParcels(true);
+      await Promise.all([loadParcels(), loadStats()]);
       await loadDetail(parcel.id, true);
     } finally {
       done();
@@ -538,7 +550,7 @@ export function setupParcelWorkspace(api, labels) {
       if (!updated || currentSession !== session || detailId !== id) return;
       pendingTransition = undefined;
       note('transitionFeedback', 'Мәртебе жаңартылды.');
-      await Promise.all([loadParcels(true), loadDetail(id)]);
+      await Promise.all([loadParcels(), loadStats(), loadDetail(id)]);
     } finally {
       done();
     }
@@ -596,7 +608,9 @@ export function setupParcelWorkspace(api, labels) {
     session = undefined;
     role = undefined;
     ++listRevision;
-    visibleParcels = [];
+    ++summaryRevision;
+    page = 0;
+    pager.hidden = true;
     appliedTracking = '';
     detailId = undefined;
     ++detailRevision;
@@ -641,7 +655,8 @@ export function setupParcelWorkspace(api, labels) {
     lookup.hidden = lookup.disabled = !operator;
     $('statWarehouses').textContent = $('statPickupPoints').textContent = '—';
     note('parcelEmpty', 'Жөнелтілімдер жүктелуде…');
-    void loadParcels(true);
+    void loadParcels();
+    void loadStats();
     if (admin) void loadFacilities();
   }
 

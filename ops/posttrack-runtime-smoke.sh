@@ -28,7 +28,7 @@ YAML
 compose=(docker compose --env-file /dev/null -p "$smoke_project"
     -f compose.posttrack.yaml -f "$smoke_dir/compose.yaml")
 cleanup() {
-    "${compose[@]}" down --volumes --remove-orphans
+    "${compose[@]}" --profile app down --volumes --remove-orphans
     rm -f "$smoke_dir/compose.yaml"
     rmdir "$smoke_dir"
 }
@@ -102,6 +102,9 @@ warehouse, pickup = [
 parcel = call("POST", "/api/v1/parcels", 201, client,
               {"marketplace": "Smoke", "externalTrackingNumber": "SMOKE-TRACKING"})
 path = f"/api/v1/parcels/{parcel['id']}"
+page = call("GET", "/api/v1/parcels?page=0&size=1&status=REGISTERED", token=client)
+assert [item["id"] for item in page] == [parcel["id"]]
+assert call("GET", "/api/v1/parcels/summary", token=client) == {"total": 1, "active": 1, "delivered": 0}
 call("PUT", path + "/details", token=operator, body={"weightKg": 1.5, "destinationPickupPointId": pickup})
 steps = [("AT_WAREHOUSE", warehouse), ("IN_TRANSIT", None), ("CUSTOMS", None),
          ("AT_DESTINATION", pickup), ("READY_FOR_PICKUP", None), ("DELIVERED", None)]
@@ -116,5 +119,6 @@ assert call("GET", path, token=client) == before
 history = call("GET", path + "/history", token=client)
 assert [entry["toStatus"] for entry in history] == ["REGISTERED"] + [status for status, _ in steps]
 assert call("GET", "/api/v1/notifications/unread-count", token=client)["unreadCount"] == len(history)
+assert call("GET", "/api/v1/parcels/summary", token=client) == {"total": 1, "active": 0, "delivered": 1}
 print("Runtime smoke test passed: full delivery, immutable closed details, history and notifications.")
 PY

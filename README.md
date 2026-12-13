@@ -161,7 +161,8 @@ and they follow the same trusted enrollment process.
 | --- | --- | --- |
 | `POST /api/v1/parcels` | CLIENT | Submit `marketplace` and `externalTrackingNumber` for the signed-in account. |
 | `POST /api/v1/parcels/on-behalf` | OPERATOR | Register for an active client using `clientCode`, `clientEmail` or `clientUsername`, plus `marketplace` and `externalTrackingNumber`. Supply exactly one client identifier. |
-| `GET /api/v1/parcels` | CLIENT, OPERATOR, ADMIN | List parcels. Optional `trackingNumber` matches the internal or marketplace number. Clients see only their own rows. |
+| `GET /api/v1/parcels` | CLIENT, OPERATOR, ADMIN | List a page of parcels, newest first. Optional `trackingNumber` and `status` are combined. Clients see only their own rows. |
+| `GET /api/v1/parcels/summary` | CLIENT, OPERATOR, ADMIN | Count visible parcels as `total`, `active`, and `delivered`, across all pages and filters. |
 | `GET /api/v1/parcels/{id}` | CLIENT, OPERATOR, ADMIN | Read parcel details. A parcel outside a client's scope returns 404. |
 | `GET /api/v1/parcels/{id}/history` | CLIENT, OPERATOR, ADMIN | Read tracking events from oldest to newest. Clients can read only their own parcel history and see no actor usernames. |
 | `GET /api/v1/parcels/{id}/transitions` | OPERATOR | Read the next statuses allowed by the current parcel status. Facility requirements still apply. |
@@ -176,6 +177,13 @@ Marketplace and external number form a case-insensitive unique pair across
 accounts. A duplicate returns `409 DUPLICATE`. The parcel and its initial event
 commit in the same transaction. Weight can be absent until measured. Assignments
 require active facilities, and the destination facility must be a pickup point.
+
+The list returns a JSON array with zero-based `page` (default 0) and
+`size` from 1 to 100 (default 20). The `X-Has-Next-Page` response header indicates
+whether more parcels match. `trackingNumber` matches the internal or marketplace
+number, and `status` takes a parcel status such as `REGISTERED`.
+Summary counters use the same role and ownership scope. Active excludes
+delivered and cancelled parcels.
 
 The dashboards derive counts and details from the PostTrack API. Operators
 register on behalf of clients, assign details and update status. Admins can read

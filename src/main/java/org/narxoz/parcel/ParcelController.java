@@ -67,9 +67,21 @@ public class ParcelController {
     }
 
     @GetMapping
-    @Operation(summary = "List or search parcels", description = "CLIENT searches are scoped to their own parcels.")
-    public List<ParcelResponse> list(@RequestParam(required = false) String trackingNumber, Authentication auth) {
-        return parcels.list(auth, trackingNumber);
+    @Operation(summary = "List or search a page of parcels",
+            description = "Zero-based page, size 1–100. X-Has-Next-Page indicates whether more results match. Clients see only their own parcels.")
+    public ResponseEntity<List<ParcelResponse>> list(@RequestParam(required = false) String trackingNumber,
+                                                     @RequestParam(required = false) ParcelStatus status,
+                                                     @RequestParam(defaultValue = "0") int page,
+                                                     @RequestParam(defaultValue = "20") int size,
+                                                     Authentication auth) {
+        var result = parcels.list(auth, trackingNumber, status, page, size);
+        return ResponseEntity.ok().header("X-Has-Next-Page", Boolean.toString(result.hasNext())).body(result.items());
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "Count visible parcels across all pages and statuses")
+    public ParcelSummary summary(Authentication auth) {
+        return parcels.summary(auth);
     }
 
     @GetMapping("/{id}")

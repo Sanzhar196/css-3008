@@ -53,13 +53,26 @@ public class ParcelService {
 
     @PreAuthorize("hasAnyRole('CLIENT', 'OPERATOR', 'ADMIN')")
     @Transactional(readOnly = true)
-    public List<ParcelResponse> list(Authentication auth, String trackingNumber) {
+    public ParcelPage list(Authentication auth, String trackingNumber, ParcelStatus status, int page, int size) {
+        long offset = (long) page * size;
+        if (page < 0 || size < 1 || size > 100 || offset > Integer.MAX_VALUE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid parcel page or size");
+        }
         String tracking = trackingNumber == null ? "" : trackingNumber.strip().toUpperCase(Locale.ROOT);
         if (tracking.length() > 64) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tracking number must not exceed 64 characters");
         }
-        return parcels.findAll(ownerScope(auth), tracking).stream().map(ParcelResponse::from).toList();
+        var rows = parcels.findPage(ownerScope(auth), tracking, status, (int) offset, size + 1);
+        return new ParcelPage(rows.stream().limit(size).map(ParcelResponse::from).toList(), rows.size() > size);
     }
+
+    @PreAuthorize("hasAnyRole('CLIENT', 'OPERATOR', 'ADMIN')")
+    @Transactional(readOnly = true)
+    public ParcelSummary summary(Authentication auth) {
+        return parcels.summary(ownerScope(auth));
+    }
+
+    public record ParcelPage(List<ParcelResponse> items, boolean hasNext) {}
 
     @PreAuthorize("hasAnyRole('CLIENT', 'OPERATOR', 'ADMIN')")
     @Transactional(readOnly = true)

@@ -187,6 +187,61 @@ class ParcelManagementTest {
     }
 
     @Test
+    void pagesStatusSearchAndSummaryRespectParcelOwnership() throws Exception {
+        var oldest = create(client, "page-oldest");
+        var cancelled = create(client, "page-cancelled");
+        var newest = create(client, "page-newest");
+        var foreign = create(otherClient, "page-foreign");
+        update(cancelled.get("id").asText(), "CANCELLED", null, null).andExpect(status().isOk());
+
+        var pageRequest = get(PARCELS).param("size", "1").param("status", "REGISTERED");
+        mvc.perform(as(pageRequest.param("page", "0"), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(header().string("X-Has-Next-Page", "true"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(newest.get("id").asText()));
+        mvc.perform(as(get(PARCELS).param("size", "1").param("status", "REGISTERED").param("page", "1"),
+                        client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(header().string("X-Has-Next-Page", "false"))
+                .andExpect(jsonPath("$[0].id").value(oldest.get("id").asText()));
+        mvc.perform(as(get(PARCELS).param("size", "1").param("status", "REGISTERED").param("page", "2"),
+                        client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(header().string("X-Has-Next-Page", "false"))
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(as(get(PARCELS).param("status", "CANCELLED").param("trackingNumber", external("page-cancelled")),
+                        client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(cancelled.get("id").asText()));
+        mvc.perform(as(get(PARCELS).param("status", "REGISTERED").param("trackingNumber", external("page-cancelled")),
+                        client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        for (String role : List.of("OPERATOR", "ADMIN")) {
+            String actor = role.equals("OPERATOR") ? operator : "admin-test";
+            mvc.perform(as(get(PARCELS).param("status", "REGISTERED").param("trackingNumber", external("page-foreign")),
+                            actor, role)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(foreign.get("id").asText()));
+        }
+
+        mvc.perform(as(get(PARCELS + "/summary"), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.active").value(2))
+                .andExpect(jsonPath("$.delivered").value(0));
+        mvc.perform(as(get(PARCELS + "/summary"), otherClient, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.active").value(1));
+        mvc.perform(get(PARCELS + "/summary")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejectsInvalidParcelPageSizeAndStatus() throws Exception {
+        for (var params : List.of(Map.of("page", "-1"), Map.of("size", "0"), Map.of("size", "101"),
+                Map.of("page", "2147483647", "size", "2"), Map.of("status", "UNKNOWN"))) {
+            var query = get(PARCELS);
+            params.forEach(query::param);
+            mvc.perform(as(query, client, "CLIENT")).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION"));
+        }
+    }
+
+    @Test
     void validatesInputAndRejectsUnauthorizedOperations() throws Exception {
         mvc.perform(get(PARCELS)).andExpect(status().isUnauthorized());
         for (String tracking : List.of("", "bad tracking", "x".repeat(65))) {
@@ -265,6 +320,10 @@ class ParcelManagementTest {
         update(id, "DELIVERED", null, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentFacilityId").value(pickup.toString()));
         assertClosedDetailsCannotChange(id);
+        mvc.perform(as(get(PARCELS + "/summary"), client, "CLIENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.active").value(0))
+                .andExpect(jsonPath("$.delivered").value(1));
 
         send(put(FACILITIES + "/" + warehouse), "admin-test", "ADMIN",
                 Map.of("name", "Renamed", "city", "Elsewhere", "address", "New address", "active", true))

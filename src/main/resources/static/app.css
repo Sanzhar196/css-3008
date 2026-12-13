@@ -275,7 +275,7 @@ dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }
 .notification-item p { margin: .35rem 0; font-size: .88rem; }
 .notification-item time { color: var(--muted); font-size: .83rem; }
 .notification-item button { min-height: 0; padding: .35rem .6rem; font-size: .82rem; }
-.notification-pager { margin-top: 1rem; }
+.notification-pager, .list-pager { margin-top: 1rem; }
 @media (max-width: 760px) {
   .workspace-bar { position: relative; }
   .notification-control { position: static; }
