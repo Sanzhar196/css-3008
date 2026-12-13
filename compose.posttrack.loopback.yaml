@@ -1,0 +1,8 @@
+services:
+  app:
+    ports: !override
+      - "127.0.0.1:8082:8082"
+
+  db:
+    ports: !override
+      - "127.0.0.1:5434:5432"
