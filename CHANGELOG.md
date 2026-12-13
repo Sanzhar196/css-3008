@@ -1,5 +1,12 @@
 # Changelog
 
+## PostTrack Phase 12.1 — Unreleased
+
+- Separate PostgreSQL administration, migration and runtime access.
+- Document trusted email enrollment for legacy administrative accounts.
+- Update Spring Boot and PostgreSQL JDBC, fix the narrow mobile header, and
+  authorize Actuator info for ADMIN.
+
 ## PostTrack Phase 12 — Unreleased
 
 - Client notification bell, unread count, parcel links and a paginated inbox.

@@ -1,5 +1,7 @@
 spring:
+  flyway:
+    enabled: false
   datasource:
     url: ${POSTTRACK_DB_URL}
     username: ${POSTTRACK_DB_USER}
-    password: ${POSTTRACK_DB_PASSWORD}
+    password: ${POSTTRACK_RUNTIME_DB_PASSWORD}

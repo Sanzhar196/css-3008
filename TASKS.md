@@ -15,7 +15,9 @@ database passwords and generate different signing keys for
 
 ```sh
 cd /Users/sanzar/Downloads/Lab1
+docker compose --env-file .env.posttrack -f compose.posttrack.yaml build app
 docker compose --env-file .env.posttrack -f compose.posttrack.yaml up -d --wait db test-db
+docker compose --env-file .env.posttrack -f compose.posttrack.yaml --profile app run --rm migrate
 set -a
 . ./.env.posttrack
 set +a
@@ -112,3 +114,10 @@ PostTrack API and its Bearer authentication scheme.
 - Show owner-scoped in-app notifications with Kazakh messages and read controls.
 - Verify transactional rollback, idempotency, ownership and read state in Maven.
 - Verify serial polling and logout in Node and check the UI in Docker and a browser.
+
+## Phase 12.1 — Audit fixes and stabilization
+
+- Recover the existing ADMIN through trusted email enrollment.
+- Run Flyway and the application under separate PostgreSQL roles.
+- Update Spring Boot within major version 3 and patch PostgreSQL JDBC.
+- Correct the mobile header layout and restrict Actuator info to ADMIN.

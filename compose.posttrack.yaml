@@ -7,14 +7,14 @@ services:
     pull_policy: never
     build: .
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       SPRING_PROFILES_ACTIVE: prod
       PORT: "8082"
       POSTTRACK_DB_URL: jdbc:postgresql://db:5432/posttrack
-      POSTTRACK_DB_USER: posttrack_app
-      POSTTRACK_DB_PASSWORD: ${POSTTRACK_DB_PASSWORD:?Set POSTTRACK_DB_PASSWORD}
+      POSTTRACK_DB_USER: posttrack_runtime
+      POSTTRACK_RUNTIME_DB_PASSWORD: ${POSTTRACK_RUNTIME_DB_PASSWORD:?Set POSTTRACK_RUNTIME_DB_PASSWORD}
       POSTTRACK_JWT_SECRET: ${POSTTRACK_JWT_SECRET:?Set POSTTRACK_JWT_SECRET}
       POSTTRACK_ADMIN_EMAIL: ${POSTTRACK_ADMIN_EMAIL:-}
       POSTTRACK_LOGIN_MAX_FAILURES: ${POSTTRACK_LOGIN_MAX_FAILURES:-10}
@@ -28,6 +28,35 @@ services:
       timeout: 3s
       retries: 12
       start_period: 20s
+
+  migrate:
+    profiles: [app]
+    image: posttrack:local
+    pull_policy: never
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    command: [--migrate-posttrack]
+    environment:
+      POSTTRACK_DB_URL: jdbc:postgresql://db:5432/posttrack
+      POSTTRACK_MIGRATION_DB_PASSWORD: ${POSTTRACK_MIGRATION_DB_PASSWORD:?Set POSTTRACK_MIGRATION_DB_PASSWORD}
+
+  db-roles:
+    profiles: [app]
+    image: postgres:16
+    depends_on:
+      db:
+        condition: service_healthy
+    command: [psql, -X, -f, /ops/posttrack-db-roles.sql]
+    environment:
+      PGHOST: db
+      PGDATABASE: posttrack
+      PGUSER: posttrack_app
+      PGPASSWORD: ${POSTTRACK_DB_PASSWORD:?Set POSTTRACK_DB_PASSWORD}
+      POSTTRACK_MIGRATION_DB_PASSWORD: ${POSTTRACK_MIGRATION_DB_PASSWORD:?Set POSTTRACK_MIGRATION_DB_PASSWORD}
+      POSTTRACK_RUNTIME_DB_PASSWORD: ${POSTTRACK_RUNTIME_DB_PASSWORD:?Set POSTTRACK_RUNTIME_DB_PASSWORD}
+    volumes:
+      - ./ops/posttrack-db-roles.sql:/ops/posttrack-db-roles.sql:ro
 
   db:
     image: postgres:16

@@ -188,7 +188,9 @@ dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }
   .nav-toggle { display: inline-flex; }
   .sidebar nav { display: none; flex: 0 0 100%; }
   .sidebar nav.is-open { display: grid; }
-  .workspace-bar { min-height: 59px; }
+  .workspace-bar { min-height: 59px; gap: .5rem; }
+  #pageLabel { min-width: 0; overflow-wrap: anywhere; }
+  .workspace-bar .account-actions { flex-shrink: 0; }
   .auth-layout { grid-template-columns: minmax(0, 1fr); min-height: auto; }
   .auth-visual { min-height: 17rem; margin: 0 1rem 1rem; border-radius: 1rem; }
   .auth-content { gap: 2rem; }

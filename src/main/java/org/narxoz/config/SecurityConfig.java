@@ -35,6 +35,7 @@ public class SecurityConfig {
                                     "/notification-center.js", "/skyline.png",
                                     "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                             .permitAll()
+                            .requestMatchers(HttpMethod.GET, "/actuator/info").hasRole("ADMIN")
                             // These exact paths are excluded from Actuator and should resolve to 404.
                             .requestMatchers(HttpMethod.GET, "/actuator/env", "/actuator/metrics", "/actuator/heapdump")
                             .permitAll()
