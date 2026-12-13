@@ -25,7 +25,12 @@ The browser uses native HTML, CSS and JavaScript modules. The entry pages
 resolves role-aware page and parcel links, and `api-session.js` handles Bearer
 tokens, correlation IDs and JSON request options. `ui.js` provides shared DOM,
 feedback and formatting functions. `parcel-status.js` provides status labels
-to the parcel and notification views. Spring Security and the backend services
+to the parcel and notification views. `parcels.js` coordinates the parcel
+workspace session. `parcel-list.js` handles search, status filters, pagination
+and registration. `parcel-detail.js` renders the card and tracking history
+and handles operational updates. `facility-management.js` manages warehouse
+and pickup-point forms and provides the facility list for parcel controls.
+Spring Security and the backend services
 enforce the API's role and ownership rules.
 
 PostgreSQL schema changes use Flyway. Hibernate validates mapped tables.
@@ -363,6 +368,18 @@ view, where permitted status changes remain explicit operator actions.
 
 Run the browser logic tests with `node --test src/test/js/*.test.mjs` on Node 24.
 The Maven suite decodes both PNG formats and checks parcel ownership and roles.
+
+CI also runs navigation in Chromium against the isolated Docker smoke
+environment. Repeat that check locally with Docker and Node 24.
+
+```sh
+npm ci --prefix src/test/browser
+src/test/browser/node_modules/.bin/playwright install chromium
+POSTTRACK_RUN_BROWSER_TESTS=1 bash ops/posttrack-runtime-smoke.sh
+```
+
+The check covers list filters and pagination, parcel history and direct links,
+client ownership, operator status updates and the administrator warehouse form.
 
 ## Notification Center
 

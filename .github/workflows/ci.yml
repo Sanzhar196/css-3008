@@ -51,5 +51,11 @@ jobs:
           done
           echo 'Isolated PostgreSQL test database did not become healthy.' >&2
           exit 1
-      - name: Smoke test with the restricted runtime database role
+      - name: Install Chromium for the browser test
+        run: |
+          npm ci --prefix src/test/browser
+          src/test/browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Smoke test and browser navigation with the restricted runtime database role
+        env:
+          POSTTRACK_RUN_BROWSER_TESTS: "1"
         run: bash ops/posttrack-runtime-smoke.sh

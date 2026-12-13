@@ -53,6 +53,7 @@ python3 - <<'PY'
 import json
 import os
 import secrets
+import subprocess
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -132,4 +133,21 @@ assert call("GET", "/api/v1/notifications/unread-count", token=client)["unreadCo
 assert call("GET", "/api/v1/parcels/summary", token=client) == {"total": 1, "active": 0, "delivered": 1}
 assert call("GET", "/api/v1/parcels/summary", token=other) == {"total": 1, "active": 1, "delivered": 0}
 print("Runtime smoke test passed: full delivery, immutable closed details, history and notifications.")
+
+if os.getenv("POSTTRACK_RUN_BROWSER_TESTS") == "1":
+    # A full page and one additional row exercise the real list pagination.
+    for index in range(21):
+        call("POST", "/api/v1/parcels", 201, client,
+             {"marketplace": "Smoke", "externalTrackingNumber": f"BROWSER-TRACKING-{index}"})
+    browser_env = {
+        **os.environ,
+        "POSTTRACK_BROWSER_PARCEL_ID": foreign["id"],
+        "POSTTRACK_BROWSER_WAREHOUSE_ID": warehouse,
+        "POSTTRACK_BROWSER_ADMIN_EMAIL": os.environ["POSTTRACK_ADMIN_EMAIL"],
+        "POSTTRACK_BROWSER_ADMIN_PASSWORD": os.environ["POSTTRACK_ADMIN_PASSWORD"],
+    }
+    for role, seed in [("CLIENT", client_account), ("OTHER", other_account), ("OPERATOR", operator_account)]:
+        browser_env[f"POSTTRACK_BROWSER_{role}_EMAIL"] = seed["email"]
+        browser_env[f"POSTTRACK_BROWSER_{role}_PASSWORD"] = seed["password"]
+    subprocess.run(["node", "src/test/browser/navigation.mjs"], env=browser_env, check=True)
 PY
