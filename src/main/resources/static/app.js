@@ -5,6 +5,7 @@ import { setupTariffs } from './tariffs.js';
 import { setupParcelLabels } from './parcel-labels.js';
 import { setupParcelScanning } from './parcel-scanning.js';
 import { setupNotificationCenter } from './notification-center.js';
+import { createApiSession } from './api-session.js';
 
 const $ = id => document.getElementById(id);
 const operatorsPath = '/api/v1/admin/operators';
@@ -14,8 +15,9 @@ const roles = {
   ROLE_ADMIN: ['Әкімші', 'Жөнелтілімдер, операторлар және нысандар көрсеткіштерін қараңыз.'],
 };
 
-let accessToken;
 let currentRole;
+const apiSession = createApiSession(() => endSession('Сессия аяқталды. Қайта кіріңіз.', 'error'));
+const api = apiSession.request;
 const parcelWorkspace = setupParcelWorkspace(api, setupParcelLabels(api));
 const scanning = setupParcelScanning(api, id => {
   location.hash = 'parcels';
@@ -29,15 +31,6 @@ const warehouseAddress = setupWarehouseAddress(api);
 const tariffs = setupTariffs(api);
 setupAuthForm($('login'));
 setupAuthForm($('createOperator'));
-
-async function api(url, { png = false, ...options } = {}) {
-  const id = crypto.randomUUID();
-  const headers = { 'X-Correlation-Id': id, ...options.headers };
-  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  const response = await fetch(url, { ...options, headers });
-  const body = png && response.ok ? await response.blob() : await response.json().catch(() => null);
-  return { response, body, id };
-}
 
 function json(method, data) {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
@@ -88,19 +81,21 @@ $('login').addEventListener('submit', async event => {
   const done = setBusy(button, 'Кіру орындалуда…');
   note('loginFeedback', '');
   try {
-    const loggedIn = await api('/api/v1/auth/login', json('POST', {
+    const loggedIn = await api('/api/v1/auth/login', { ...json('POST', {
       email: $('email').value,
       password: $('password').value,
-    }));
+    }), authenticated: false });
     if (!loggedIn.response.ok || !loggedIn.body?.accessToken) {
       note('loginFeedback', apiMessage(loggedIn.response, loggedIn.body), 'error');
       return;
     }
-    accessToken = loggedIn.body.accessToken;
+    apiSession.start(loggedIn.body.accessToken);
+    const session = apiSession.current();
     const me = await api('/api/me');
+    if (session !== apiSession.current()) return;
     const role = me.body?.authorities?.find(authority => Object.hasOwn(roles, authority));
     if (!me.response.ok || !role) {
-      accessToken = undefined;
+      apiSession.clear();
       note('loginFeedback', apiMessage(me.response, me.body), 'error');
       return;
     }
@@ -133,7 +128,7 @@ $('login').addEventListener('submit', async event => {
     if (admin) void loadOperators();
     displayPage(true);
   } catch {
-    accessToken = undefined;
+    apiSession.clear();
     note('loginFeedback', 'PostTrack қызметіне қосылу мүмкін болмады. Қайта көріңіз.', 'error');
   } finally {
     done();
@@ -141,17 +136,17 @@ $('login').addEventListener('submit', async event => {
 });
 
 async function adminRequest(path, options) {
-  const token = accessToken;
+  const session = apiSession.current();
   try {
     const { response, body } = await api(path, options);
-    if (accessToken !== token) return null;
+    if (apiSession.current() !== session) return null;
     if (!response.ok) {
       note('operatorFeedback', apiMessage(response, body), 'error');
       return null;
     }
     return body;
   } catch {
-    if (accessToken === token) note('operatorFeedback', 'Операторлар қызметіне қосылу мүмкін болмады.', 'error');
+    if (apiSession.current() === session) note('operatorFeedback', 'Операторлар қызметіне қосылу мүмкін болмады.', 'error');
     return null;
   }
 }
@@ -223,8 +218,8 @@ $('createOperator').addEventListener('submit', async event => {
   }
 });
 
-$('logout').addEventListener('click', () => {
-  accessToken = undefined;
+function endSession(message, tone) {
+  apiSession.clear();
   currentRole = undefined;
   parcelWorkspace.stop();
   warehouseAddress.clear();
@@ -238,6 +233,8 @@ $('logout').addEventListener('click', () => {
   $('statOperators').textContent = '—';
   note('operatorFeedback', '');
   history.replaceState(null, '', location.pathname);
-  note('loginFeedback', 'Аккаунттан шықтыңыз.');
+  note('loginFeedback', message, tone);
   $('email').focus();
-});
+}
+
+$('logout').addEventListener('click', () => endSession('Аккаунттан шықтыңыз.'));
